@@ -1,0 +1,74 @@
+# Cross-Harness
+
+> **Agent = Model + Harness** — A pluggable, zero-vendor-lock-in **Harness Engineering** microkernel for AI coding agents: cross-model review, deterministic mechanical gates, whitebox/blackbox verification split, and 4 pluggable axes (**Provider × Gate × Tracker × Runner**).
+
+[中文 README](./README.md) · [Reproducible Python A/B Benchmark](./benchmarks/python-expense-ab/README.md)
+
+<p align="center">
+  <img src="./docs/architecture.svg" alt="Cross-Harness Architecture" width="100%" />
+</p>
+
+---
+
+## Why Cross-Harness?
+
+Most AI coding skills are prompt checklists that rely on a single LLM policing itself. On high-stakes production tasks (money/quota accounting, concurrency, tenant isolation, state machines), a single model routinely ships code where **all self-written unit tests pass while critical production bugs escape**.
+
+**Cross-Harness** turns AI coding into a deterministic engineering system:
+
+- **Enforced Cross-Model Family Review**: Author and reviewer roles resolve to distinct model families, breaking single-model blind spots.
+- **Whitebox Review ↔ Blackbox Validation Split (Playwright Only in Blackbox Stage)**:
+  - **DEV (Implementer)** focuses on fast unit/contract/build checks without repeating heavy browser suites.
+  - **Code Reviewer (Whitebox)** audits code quality, design discipline, race conditions, and security/data-integrity invariants — **never runs Playwright**.
+  - **Validator (Blackbox)** never reads design docs or source code; it is the **single owner** of real-browser Playwright + visual screenshot inspection (and on-demand Computer Use only for native GUI/OS dialogs).
+- **4 Pluggable Axes (Zero Forced External Dependencies)**:
+  - **Runners (`runner.sh`)**: Supports both **zero-dependency lightweight backends** (`headless` native CLI + `git worktree`, `subagent` host-native packet) and **visual multi-agent control-panel adapters** (`orca`, `t3code`), plus custom `.sh` plugins via Dependency Inversion.
+  - **Providers**: Built-in `codex`, `claude`, `antigravity`, plus user plugins in `~/.module-dev/providers/*.sh`.
+  - **Mechanical Gates (`validate-gates.sh`)**: Core `G4/G6/G7/G8/G9` + pluggable `python-pytest`, `secret-scan`, `template-render`, `url-contract`, `ddl-crud` (0 LLM tokens).
+  - **Trackers (`tracker.sh`)**: `local` (atomic JSON), `github` (`gh` CLI), and `mcp-dashboard`.
+- **Cost-Aware Tiering & Anti-Overengineering**: 7-question `L/I` risk classification (`LIGHT` / `STANDARD` sweet spot / `I3` Guardrail Pack / `FULL`) paired with `software-design-principles`.
+- **Self-Tested Harness**: 64 self-contained regression test suites verifying zero reverse dependency, concurrent atomic locks, path-traversal defense, and read-only sandbox `TMPDIR` isolation.
+
+---
+
+## Real A/B Benchmark Results (Same Model · Reproducible)
+
+Evaluated on an isolated Python expense-approval & atomic budget-deduction service (SQLite + pytest) using the **exact same implementation model** for both arms:
+
+| Metric | Control A (No Harness) | Experiment B (Cross-Harness) | Takeaway |
+|---|---:|---:|---|
+| **15 Requirement Baseline Blind Tests** | `15 / 15` | `15 / 15` | Strong models handle clear specs well |
+| **6 Deep Adversarial Production Probes** | **`4 / 6` (2 escapes)** | **`6 / 6` (0 escapes)** | A leaked empty-string idempotency collision & negative-amount approval |
+| **Cross-Family Review Spend & Catches** | — | **`$0.2647`** (11.3% of cost) | Caught **4 design P1s** pre-code + **3 code P1s** under 59 passing tests |
+| **Total Real API Cost** | `$0.7023` | `$2.3370` (`3.33×`) | 90.5% prompt cache hit; `+$1.63` buys 0 production escapes |
+| **Automated Test Assets** | 27 tests (315 LOC) | **67 tests (726 LOC, +148%)** | Includes `threading.Barrier` concurrency stress tests |
+| **Core Service LOC** | 295 LOC | **303 LOC (0 bloat)** | Zero unnecessary DAO/Factory wrappers |
+
+See [`benchmarks/python-expense-ab/README.md`](./benchmarks/python-expense-ab/README.md) to reproduce locally.
+
+---
+
+## Quick Start
+
+```bash
+git clone https://github.com/<your-username>/cross-harness.git
+cd cross-harness
+./install.sh
+
+# 1. Auto-detect stack (Python/Java/Node/Go/Rust) and generate .module-dev.toml + env-facts.md
+skills/cross-harness/scripts/init-project.sh --repo /path/to/repo --tracker local
+
+# 2. Verify runtime environment facts (read-only whitelist)
+skills/cross-harness/scripts/check-env-facts.sh --repo /path/to/repo --run-checks
+
+# 3. Inspect available runners & gates
+skills/cross-harness/scripts/runner.sh --list-runners
+skills/cross-harness/scripts/validate-gates.sh --list-gates --repo /path/to/repo
+
+# 4. Run full self-contained test suite (zero external services required)
+bash tests/run-all.sh
+```
+
+## License
+
+[MIT](./LICENSE)

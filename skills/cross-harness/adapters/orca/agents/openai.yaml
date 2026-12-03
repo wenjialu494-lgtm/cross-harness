@@ -1,0 +1,4 @@
+interface:
+  display_name: "Cross-Harness Orca"
+  short_description: "Run staged module work with role-specific workers and effort"
+  default_prompt: "Use $cross-harness-orca to synchronize upstream, load the active STANDARD/FULL task, and create only the phase-specific workers needed."
