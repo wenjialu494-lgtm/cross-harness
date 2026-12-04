@@ -210,12 +210,91 @@ PY
   then pass_case "TC-RN-06" "external plugin discovery via CROSS_HARNESS_RUNNER_DIR and .cross-harness.toml precedence verified"; else fail_case "TC-RN-06" "external plugin failed: $out"; fi
 }
 
+# TC-RN-07: unified auto-close-on-done (--keep-terminal / CROSS_HARNESS_AUTO_CLOSE_ON_DONE=0) & Playwright role isolation across headless / t3code / subagent
+tc_07() {
+  local repo="$TMP/r7"
+  make_repo "$repo"
+  local spec="$TMP/spec7.md"
+  printf '# Verify Task\n' >"$spec"
+
+  # 1. headless live: cleans readonly TMPDIR on rc=0 by default, preserves on --keep-terminal and on rc!=0
+  local fake_bin="$TMP/fake-bin7"
+  mkdir -p "$fake_bin"
+  cat >"$fake_bin/fake-codex-ok" <<'EOF'
+#!/usr/bin/env bash
+cat >/dev/null
+printf '{"type":"turn.completed","usage":{"input_tokens":10,"cached_input_tokens":0,"output_tokens":5}}\n'
+EOF
+  cat >"$fake_bin/fake-codex-fail" <<'EOF'
+#!/usr/bin/env bash
+cat >/dev/null
+echo "boom" >&2
+exit 1
+EOF
+  chmod +x "$fake_bin/fake-codex-ok" "$fake_bin/fake-codex-fail"
+
+  local ok_out keep_out claude_rev_out claude_val_out sub_out sub_keep_out t3_keep_out
+  ok_out="$(env -i PATH="$fake_bin:$PATH" HOME="$TMP/empty-home" CROSS_HARNESS_HEADLESS_CODEX_BIN="$fake_bin/fake-codex-ok" \
+    "$RUNNER" --repo "$repo" --runner headless --json dispatch --role reviewer --provider codex --spec-file "$spec")"
+  keep_out="$(env -i PATH="$fake_bin:$PATH" HOME="$TMP/empty-home" CROSS_HARNESS_HEADLESS_CODEX_BIN="$fake_bin/fake-codex-ok" \
+    "$RUNNER" --repo "$repo" --runner headless --json dispatch --role reviewer --provider codex --spec-file "$spec" --keep-terminal)"
+  claude_rev_out="$(env -i PATH="$PATH" HOME="$TMP/empty-home" "$RUNNER" --repo "$repo" --runner headless --json dispatch \
+    --role reviewer --provider claude --spec-file "$spec" --dry-run)"
+  claude_val_out="$(env -i PATH="$PATH" HOME="$TMP/empty-home" "$RUNNER" --repo "$repo" --runner headless --json dispatch \
+    --role validator --provider claude --spec-file "$spec" --dry-run)"
+  sub_out="$(env -i PATH="$PATH" HOME="$TMP/empty-home" "$RUNNER" --repo "$repo" --runner subagent --json dispatch \
+    --role reviewer --spec-file "$spec")"
+  sub_keep_out="$(env -i PATH="$PATH" HOME="$TMP/empty-home" CROSS_HARNESS_AUTO_CLOSE_ON_DONE=0 \
+    "$RUNNER" --repo "$repo" --runner subagent --json dispatch --role implementer --spec-file "$spec")"
+  t3_keep_out="$(env -i PATH="$PATH" HOME="$TMP/empty-home" "$RUNNER" --repo "$repo" --runner t3code --json dispatch \
+    --role reviewer --spec-file "$spec" --keep-terminal --dry-run)"
+
+  if python3 - "$ok_out" "$keep_out" "$claude_rev_out" "$claude_val_out" "$sub_out" "$sub_keep_out" "$t3_keep_out" <<'PY'
+import json, os, sys
+
+ok_r = json.loads(sys.argv[1])["result"]
+assert ok_r["auto_close_on_done"] is True and ok_r["session_closed"] is True
+assert ok_r["tmp_dir_cleaned"] is True and not os.path.exists(ok_r["tmp_dir"]), f"tmp_dir not cleaned: {ok_r}"
+assert ok_r["playwright_allowed"] is False
+
+keep_r = json.loads(sys.argv[2])["result"]
+assert keep_r["auto_close_on_done"] is False and keep_r["tmp_dir_cleaned"] is False
+assert os.path.isdir(keep_r["tmp_dir"]), f"--keep-terminal should retain tmp_dir: {keep_r}"
+
+rev_r = json.loads(sys.argv[3])["result"]
+assert rev_r["playwright_allowed"] is False
+assert "--disallowedTools" in rev_r["command"]
+assert any("playwright" in c for c in rev_r["command"])
+
+val_r = json.loads(sys.argv[4])["result"]
+assert val_r["playwright_allowed"] is True
+assert "--disallowedTools" not in val_r["command"]
+
+sub_r = json.loads(sys.argv[5])["result"]
+assert sub_r["auto_close_on_done"] is True
+assert sub_r["on_done_cleanup"] == "kill_subagent_after_harvest"
+assert sub_r["playwright_allowed"] is False and "严禁运行 Playwright" in sub_r["prompt"]
+
+sub_keep_r = json.loads(sys.argv[6])["result"]
+assert sub_keep_r["auto_close_on_done"] is False
+assert sub_keep_r["on_done_cleanup"] == "keep_subagent"
+assert "严禁运行全量 Playwright" in sub_keep_r["prompt"]
+
+t3_keep_r = json.loads(sys.argv[7])["result"]
+assert t3_keep_r["auto_close_on_done"] is False
+assert t3_keep_r["on_done_cleanup"] == "keep_t3_thread"
+assert t3_keep_r["playwright_allowed"] is False
+PY
+  then pass_case "TC-RN-07" "unified auto-close-on-done (--keep-terminal / env) & Playwright role isolation verified across headless/t3code/subagent"; else fail_case "TC-RN-07" "cross-runner auto-close/guard check failed"; fi
+}
+
 tc_01
 tc_02
 tc_03
 tc_04
 tc_05
 tc_06
+tc_07
 
 echo "SUMMARY: $PASSED passed, $FAILED failed"
 [[ "$FAILED" -eq 0 ]]

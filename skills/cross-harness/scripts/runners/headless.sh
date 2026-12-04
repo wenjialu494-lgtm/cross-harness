@@ -91,6 +91,7 @@ def parse_args(argv):
         "scope_file": "",
         "run_id": "",
         "dry_run": False,
+        "auto_close_on_done": os.environ.get("CROSS_HARNESS_AUTO_CLOSE_ON_DONE", "1").strip() != "0",
     }
     i = 1
     while i < len(argv):
@@ -103,6 +104,12 @@ def parse_args(argv):
             i += 1
         elif t == "--dry-run":
             opts["dry_run"] = True
+            i += 1
+        elif t == "--keep-terminal":
+            opts["auto_close_on_done"] = False
+            i += 1
+        elif t == "--auto-close":
+            opts["auto_close_on_done"] = True
             i += 1
         elif t in (
             "--repo", "--role", "--provider", "--model", "--effort",
@@ -137,6 +144,8 @@ def do_probe(opts):
             "zero-external-orchestrator",
             "native-git-worktree",
             "readonly-tmp-isolation",
+            "auto-close-on-done",
+            "playwright-role-isolation",
             "token-usage-telemetry",
             "events-jsonl",
         ],
@@ -145,7 +154,7 @@ def do_probe(opts):
     sys.stdout.write(json.dumps(out, ensure_ascii=False) + "\n")
 
 
-def build_cli_command(provider, work_dir, model, effort, readonly, worker_tmp_dir):
+def build_cli_command(provider, role, work_dir, model, effort, readonly, worker_tmp_dir):
     binary = cli_binary(provider)
     if provider == "codex":
         cmd = [binary, "exec", "-C", work_dir, "-s", "workspace-write", "--skip-git-repo-check", "--json"]
@@ -161,6 +170,10 @@ def build_cli_command(provider, work_dir, model, effort, readonly, worker_tmp_di
         cmd = [binary, "-p", "--output-format", "json"]
         if readonly:
             cmd.extend(["--permission-mode", "dontAsk"])
+        if role == "reviewer":
+            cmd.extend(["--disallowedTools", "Bash(npx playwright:*),Bash(pnpm playwright:*),Bash(pnpm test:dev:*),Bash(pnpm run test:dev:*),Bash(npm run test:e2e:*)"])
+        elif role == "implementer":
+            cmd.extend(["--disallowedTools", "Bash(pnpm test:dev:*),Bash(pnpm run test:dev:*),Bash(npm run test:dev:*),Bash(pnpm test:e2e:*),Bash(npm run test:e2e:*)"])
         if model:
             cmd.extend(["--model", model])
         if effort:
@@ -174,6 +187,25 @@ def build_cli_command(provider, work_dir, model, effort, readonly, worker_tmp_di
             cmd.extend(["--effort", effort])
         return cmd
     die(f"unsupported provider '{provider}' for headless runner")
+
+
+def role_guard_preamble(role):
+    if role == "validator":
+        return (
+            "[Cross-Harness Role Guard · validator] 严禁读取 03-开发设计.md 与业务源码；"
+            "你是唯一负责执行真浏览器 Playwright 与截图视觉巡检的黑盒实测节点。"
+        )
+    if role == "reviewer":
+        return (
+            "[Cross-Harness Role Guard · reviewer] 只读白盒代码评审角色：严禁修改代码，"
+            "严禁运行 Playwright / 全量浏览器 E2E 套件（真浏览器验收统一由下游黑盒 Validator 执行）。"
+        )
+    if role == "implementer":
+        return (
+            "[Cross-Harness Role Guard · implementer] DEV 实现角色：聚焦单元/契约/构建测试，"
+            "严禁运行全量 Playwright / E2E 套件（如 pnpm test:dev、npm run test:e2e）；全量浏览器验收统一由下游黑盒 Validator 执行。"
+        )
+    return ""
 
 
 def parse_usage(provider, stdout_text):
@@ -269,7 +301,8 @@ def do_dispatch(opts):
     if opts["worktree"]:
         work_dir, branch, wt_created = prepare_worktree(repo_real, role, opts["task_id"], opts["branch"], opts["dry_run"])
 
-    cmd = build_cli_command(provider, work_dir, opts["model"], opts["effort"], readonly, worker_tmp_dir)
+    cmd = build_cli_command(provider, role, work_dir, opts["model"], opts["effort"], readonly, worker_tmp_dir)
+    guard_preamble = role_guard_preamble(role)
     env_additions = {"CROSS_HARNESS_RUNNER": "headless", "CROSS_HARNESS_WORKER_ROLE": role}
     if readonly:
         env_additions["PYTHONDONTWRITEBYTECODE"] = "1"
@@ -285,6 +318,9 @@ def do_dispatch(opts):
             "model": opts["model"] or None,
             "effort": opts["effort"] or None,
             "readonly": readonly,
+            "auto_close_on_done": opts["auto_close_on_done"],
+            "on_done_cleanup": "process_exits_and_clean_tmp_dir" if opts["auto_close_on_done"] else "keep_tmp_dir",
+            "playwright_allowed": role == "validator",
             "work_dir": work_dir,
             "branch": branch or None,
             "command": cmd,
@@ -301,7 +337,8 @@ def do_dispatch(opts):
     if readonly:
         os.makedirs(worker_tmp_dir, exist_ok=True)
 
-    prompt = open(spec_file, encoding="utf-8").read()
+    raw_prompt = open(spec_file, encoding="utf-8").read()
+    prompt = (guard_preamble + "\n\n" + raw_prompt) if guard_preamble else raw_prompt
     run_env = os.environ.copy()
     run_env.update(env_additions)
 
@@ -340,6 +377,16 @@ def do_dispatch(opts):
     usage = parse_usage(provider, stdout_text)
     duration_sec = round(t1 - t0, 2)
 
+    # Auto-clean transient sandbox TMPDIR on clean exit (never touches git worktree/branch/runs).
+    # Keep TMPDIR on failure/timeout or when --keep-terminal / CROSS_HARNESS_AUTO_CLOSE_ON_DONE=0.
+    tmp_dir_cleaned = False
+    if readonly and rc == 0 and opts["auto_close_on_done"] and os.path.isdir(worker_tmp_dir):
+        try:
+            shutil.rmtree(worker_tmp_dir)
+            tmp_dir_cleaned = True
+        except Exception:
+            tmp_dir_cleaned = False
+
     emit_event_fail_open(
         opts["task_dir"], "worker_finished",
         payload={"runner": "headless", "total_tokens": usage["total_tokens"], "output_tokens": usage["output_tokens"]},
@@ -361,6 +408,11 @@ def do_dispatch(opts):
         "model": opts["model"] or None,
         "effort": opts["effort"] or None,
         "readonly": readonly,
+        "auto_close_on_done": opts["auto_close_on_done"],
+        "session_closed": True,
+        "tmp_dir": worker_tmp_dir if readonly else None,
+        "tmp_dir_cleaned": tmp_dir_cleaned,
+        "playwright_allowed": role == "validator",
         "work_dir": work_dir,
         "branch": branch or None,
         "worktree_created": wt_created,

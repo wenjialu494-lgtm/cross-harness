@@ -52,6 +52,7 @@ def parse_args(argv):
         "scope_file": "",
         "run_id": "",
         "dry_run": False,
+        "auto_close_on_done": os.environ.get("CROSS_HARNESS_AUTO_CLOSE_ON_DONE", "1").strip() != "0",
     }
     i = 1
     while i < len(argv):
@@ -64,6 +65,12 @@ def parse_args(argv):
             i += 1
         elif t == "--dry-run":
             opts["dry_run"] = True
+            i += 1
+        elif t == "--keep-terminal":
+            opts["auto_close_on_done"] = False
+            i += 1
+        elif t == "--auto-close":
+            opts["auto_close_on_done"] = True
             i += 1
         elif t in (
             "--repo", "--role", "--provider", "--model", "--effort",
@@ -89,7 +96,13 @@ def do_probe():
         "binary": resolved or b,
         "npx_fallback_available": npx_ok,
         "install_hint": "npx t3@latest (https://github.com/pingdotgg/t3code)",
-        "capabilities": ["isolated-worktree-handoff", "multi-surface-ui", "byo-agent-cli"],
+        "capabilities": [
+            "isolated-worktree-handoff",
+            "multi-surface-ui",
+            "byo-agent-cli",
+            "auto-close-on-done",
+            "playwright-role-isolation",
+        ],
     }
     sys.stdout.write(json.dumps(out, ensure_ascii=False) + "\n")
 
@@ -127,6 +140,9 @@ def do_dispatch(opts):
             "provider": opts["provider"] or None,
             "model": opts["model"] or None,
             "effort": opts["effort"] or None,
+            "auto_close_on_done": opts["auto_close_on_done"],
+            "on_done_cleanup": "close_t3_thread_after_harvest" if opts["auto_close_on_done"] else "keep_t3_thread",
+            "playwright_allowed": role == "validator",
             "work_dir": work_dir,
             "branch": branch or None,
             "handoff_file": handoff_file,
@@ -153,10 +169,18 @@ def do_dispatch(opts):
             die(f"git worktree add failed: {wt_proc.stderr.strip() or wt_proc.stdout.strip()}", 1)
 
     spec_text = open(spec_file, encoding="utf-8").read()
+    pw_rule = (
+        "validator 唯一负责 Playwright 真浏览器实测（严禁读 03-开发设计.md 与源码）"
+        if role == "validator"
+        else ("reviewer 白盒只读评审，严禁运行 Playwright" if role == "reviewer" else "DEV 实现聚焦单元/契约/构建测试，严禁运行全量 Playwright/E2E")
+    )
+    close_rule = "完成后立即关闭该 T3 线程/终端（保留 worktree 待合并后清理）" if opts["auto_close_on_done"] else "保留 T3 线程以便多轮复用"
     header = (
         f"<!-- cross-harness-runner: t3code | run_id={run_id} | role={role} "
         f"| provider={opts['provider'] or 'auto'} | model={opts['model'] or 'default'} "
-        f"| effort={opts['effort'] or 'default'} -->\n\n"
+        f"| effort={opts['effort'] or 'default'} | auto_close_on_done={str(opts['auto_close_on_done']).lower()} "
+        f"| playwright_allowed={str(role == 'validator').lower()} -->\n"
+        f"> **[Cross-Harness Guard]** {pw_rule}；{close_rule}。\n\n"
     )
     open(handoff_file, "w", encoding="utf-8").write(header + spec_text)
 
@@ -172,6 +196,9 @@ def do_dispatch(opts):
         "mode": "handoff",
         "role": role,
         "provider": opts["provider"] or None,
+        "auto_close_on_done": opts["auto_close_on_done"],
+        "on_done_cleanup": "close_t3_thread_after_harvest" if opts["auto_close_on_done"] else "keep_t3_thread",
+        "playwright_allowed": role == "validator",
         "work_dir": work_dir,
         "branch": branch or None,
         "handoff_file": handoff_file,

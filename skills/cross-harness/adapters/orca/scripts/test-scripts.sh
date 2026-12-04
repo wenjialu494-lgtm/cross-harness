@@ -3912,7 +3912,7 @@ EOF
 test_pluggable_runner_and_orca_external_plugin() {
   # 1. Run standalone cross-harness runner test suite (zero Orca dep)
   run_expect_status 0 bash "$ROOT/../../../scripts/test-runner.sh"
-  assert_contains "$LAST_OUTPUT" "SUMMARY: 6 passed, 0 failed" "test-runner.sh 6/6 passed"
+  assert_contains "$LAST_OUTPUT" "SUMMARY: 7 passed, 0 failed" "test-runner.sh 7/7 passed"
 
   # 2. Verify cross-harness-orca/scripts/runners/orca.sh plugs into cross-harness/scripts/runner.sh externally
   local repo="$TMP/orca-runner-repo"
@@ -3930,6 +3930,15 @@ test_pluggable_runner_and_orca_external_plugin() {
   assert_contains "$LAST_OUTPUT" '"mode": "orca-bridge"' "orca external runner dry-run returns bridge commands"
   assert_contains "$LAST_OUTPUT" '"--roles", "validator"' "orca external runner routes validator role"
   assert_contains "$LAST_OUTPUT" '"--stage", "validate"' "orca external runner sets stage=validate"
+  assert_contains "$LAST_OUTPUT" '"auto_close_on_done": true' "orca external runner enables auto_close_on_done by default"
+  assert_contains "$LAST_OUTPUT" '"playwright_allowed": true' "orca external runner enables playwright_allowed for validator"
+
+  run_expect_status 0 env CROSS_HARNESS_RUNNER_DIR="$ROOT/runners" \
+    "$ROOT/../../../scripts/runner.sh" --repo "$repo" --runner orca --json dispatch \
+    --role reviewer --spec-file "$spec" --task-id T888 --keep-terminal --dry-run
+  assert_contains "$LAST_OUTPUT" '"auto_close_on_done": false' "orca external runner honours --keep-terminal"
+  assert_contains "$LAST_OUTPUT" '"--keep-terminal"' "orca external runner forwards --keep-terminal to dispatch_watch_template"
+  assert_contains "$LAST_OUTPUT" '"playwright_allowed": false' "orca external runner disables playwright_allowed for reviewer"
 }
 
 run_test() {

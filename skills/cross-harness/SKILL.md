@@ -176,6 +176,9 @@ project-dashboard MCP 是唯一任务事实源（状态、负责人、交付物�
   - **`t3code`（内置）**：对接 [T3 Code](https://github.com/pingdotgg/t3code)（`t3` CLI），创建隔离 worktree 与 `.t3code-task.md` 交接包并交由 T3 Code 桌面/Web/移动端多端控制面板执行。
   - **`subagent`（内置）**：零外部 CLI 依赖，输出标准自包含派发 JSON 包，供宿主原生子 Agent 原语直接执行（自动注入盲测/只读守卫）。
   - **自定义外部插件**：任何可执行 `*.sh` 实现 `probe` / `dispatch` / `status` 三动作并放入 `~/.cross-harness/runners/` 或 `CROSS_HARNESS_RUNNER_DIR` 即可无缝接入。
+- **全后端统一完成即关契约（Auto-Close on Done）与 Playwright 隔离**：
+  - 所有后端（`orca` / `headless` / `t3code` / `subagent`）默认在子任务正常完成后**自动关闭/释放已完成子终端、临时沙箱目录或宿主子 Agent**（`orca` 自动 `orca terminal close`、`headless` 退出并清理只读 `TMPDIR`、`subagent` 回收产出后立即 `manage_subagents(kill)`、`t3code` 回收后关闭线程），**绝不自动删除 git worktree 与分支**（仍须等验收合并后清理）；遇到提问/阻塞/异常则保留现场；需复用终端统一传 `--keep-terminal` 或设 `CROSS_HARNESS_AUTO_CLOSE_ON_DONE=0`。
+  - 所有后端同步强制角色 Playwright 隔离：DEV（`implementer`）与白盒评审（`reviewer`）禁止跑全量 Playwright/E2E，真浏览器 Playwright 仅对下游独立黑盒 `validator` 开放。
 - **配置示例（`.cross-harness.toml`）**：
   ```toml
   [runner]

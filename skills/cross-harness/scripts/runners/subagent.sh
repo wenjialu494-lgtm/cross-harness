@@ -40,17 +40,22 @@ def parse_args(argv):
         "scope_file": "",
         "run_id": "",
         "dry_run": False,
+        "auto_close_on_done": os.environ.get("CROSS_HARNESS_AUTO_CLOSE_ON_DONE", "1").strip() != "0",
     }
     i = 1
     while i < len(argv):
         t = argv[i]
-        if t in ("--worktree", "--no-worktree", "--dry-run"):
+        if t in ("--worktree", "--no-worktree", "--dry-run", "--keep-terminal", "--auto-close"):
             if t == "--worktree":
                 opts["worktree"] = True
             elif t == "--no-worktree":
                 opts["worktree"] = False
             elif t == "--dry-run":
                 opts["dry_run"] = True
+            elif t == "--keep-terminal":
+                opts["auto_close_on_done"] = False
+            elif t == "--auto-close":
+                opts["auto_close_on_done"] = True
             i += 1
         elif t in (
             "--repo", "--role", "--provider", "--model", "--effort",
@@ -75,6 +80,8 @@ def do_probe():
             "host-native-subagent-packet",
             "role-boundary-guards",
             "blind-validator-isolation",
+            "auto-close-on-done",
+            "playwright-role-isolation",
         ],
     }
     sys.stdout.write(json.dumps(out, ensure_ascii=False) + "\n")
@@ -101,9 +108,13 @@ def do_dispatch(opts):
         "[Worker Guard] 你是被 cross-harness 编排器派发的子 Agent：跳过本仓库流程登记与定级机制，仅执行以下指派范围。"
     )
     if blind_to_source:
-        guard_preamble += " 严禁读取 03-开发设计.md 与业务源码，仅按 04-测试用例.md 与运行手册执行黑盒实测。"
+        guard_preamble += " 严禁读取 03-开发设计.md 与业务源码，仅按 04-测试用例.md 与运行手册执行黑盒实测（你是唯一负责 Playwright 真浏览器与截图视觉巡检的节点）。"
+    elif role == "reviewer":
+        guard_preamble += " 只读白盒代码评审角色：严禁修改任何业务源码与测试文件，严禁运行 Playwright / 全量浏览器 E2E 套件（真浏览器验收统一交由下游黑盒 Validator）。"
     elif readonly:
         guard_preamble += " 只读角色：严禁修改任何业务源码与测试文件，仅输出结构化评审/诊断结论。"
+    elif role == "implementer":
+        guard_preamble += " DEV 实现角色：聚焦单元/契约/构建测试，严禁运行全量 Playwright / E2E 套件（如 pnpm test:dev、npm run test:e2e）；全量浏览器验收统一由下游黑盒 Validator 执行。"
 
     out = {
         "runner": "subagent",
@@ -113,6 +124,9 @@ def do_dispatch(opts):
         "role": role,
         "readonly": readonly,
         "blind_to_source": blind_to_source,
+        "playwright_allowed": blind_to_source,
+        "auto_close_on_done": opts["auto_close_on_done"],
+        "on_done_cleanup": "kill_subagent_after_harvest" if opts["auto_close_on_done"] else "keep_subagent",
         "work_dir": repo_real,
         "recommended_subagent_type": recommended_subagent_type,
         "recommended_workspace": recommended_workspace,

@@ -43,6 +43,9 @@ def parse_args(argv):
         "scope_file": "",
         "run_id": "",
         "dry_run": False,
+        "auto_close_on_done": (
+            os.environ.get("ORCA_AUTO_CLOSE_ON_DONE", os.environ.get("CROSS_HARNESS_AUTO_CLOSE_ON_DONE", "1")).strip() != "0"
+        ),
     }
     i = 1
     while i < len(argv):
@@ -55,6 +58,12 @@ def parse_args(argv):
             i += 1
         elif t == "--dry-run":
             opts["dry_run"] = True
+            i += 1
+        elif t == "--keep-terminal":
+            opts["auto_close_on_done"] = False
+            i += 1
+        elif t == "--auto-close":
+            opts["auto_close_on_done"] = True
             i += 1
         elif t in (
             "--repo", "--role", "--provider", "--model", "--effort",
@@ -106,6 +115,8 @@ def do_probe(orca_scripts_dir):
             "stop-hook-anti-early-stop",
             "scope-file-guard",
             "watchdog-supervision",
+            "auto-close-on-done",
+            "playwright-role-isolation",
             "orca-monitor-metadata",
         ],
     }
@@ -148,18 +159,26 @@ def do_dispatch(orca_scripts_dir, opts):
     if opts["task_id"]:
         ct_cmd.extend(["--group", opts["task_id"]])
 
+    dw_cmd = [dispatch_watch]
+    if not opts["auto_close_on_done"]:
+        dw_cmd.append("--keep-terminal")
+    dw_cmd.extend(["<dispatch_id>", "<task_id>", os.path.realpath(spec_file)])
+
     bridge = {
         "runner": "orca",
         "dry_run": opts["dry_run"],
         "mode": "orca-bridge",
         "role": role,
         "profile": profile,
+        "auto_close_on_done": opts["auto_close_on_done"],
+        "on_done_cleanup": "watchdog_auto_close_terminal" if opts["auto_close_on_done"] else "keep_terminal",
+        "playwright_allowed": role == "validator",
         "work_dir": repo_real,
         "commands": {
             "create_workers": cw_cmd,
             "create_task": ct_cmd,
             "dispatch_task_template": [dispatch_task, "<task_id>", "<worker_handle>", "--spec-file", os.path.realpath(spec_file)],
-            "dispatch_watch_template": [dispatch_watch, "<dispatch_id>", "<task_id>", os.path.realpath(spec_file)],
+            "dispatch_watch_template": dw_cmd,
         },
     }
 
