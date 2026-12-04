@@ -9,7 +9,7 @@ provider_codex_display() { printf 'Codex'; }
 
 provider_codex_family() { printf 'openai'; }
 
-# Profile default effort (config key MODULE_DEV_CODEX_EFFORT_<PROFILE> wins).
+# Profile default effort (config key CROSS_HARNESS_CODEX_EFFORT_<PROFILE> wins).
 provider_codex_default_effort() {
   case "$1" in
     records) printf 'low' ;;
@@ -23,9 +23,9 @@ provider_codex_valid_effort() {
 
 provider_codex_model_recognized() {
   local model="$1" command output rc
-  command="${MODULE_DEV_CODEX_MODEL_LIST_CMD:-}"
+  command="${CROSS_HARNESS_CODEX_MODEL_LIST_CMD:-}"
   if [[ -z "$command" ]]; then
-    preflight_unavailable "$model" "MODULE_DEV_CODEX_MODEL_LIST_CMD"
+    preflight_unavailable "$model" "CROSS_HARNESS_CODEX_MODEL_LIST_CMD"
     return 0
   fi
   set +e
@@ -33,7 +33,7 @@ provider_codex_model_recognized() {
   rc=$?
   set -e
   if [[ "$rc" -ne 0 ]]; then
-    preflight_unavailable "$model" "MODULE_DEV_CODEX_MODEL_LIST_CMD"
+    preflight_unavailable "$model" "CROSS_HARNESS_CODEX_MODEL_LIST_CMD"
     return 0
   fi
   printf '%s' "$output" | python3 -c '
@@ -85,7 +85,7 @@ provider_codex_build_command() {
     # network_access=true is required: the default workspace-write sandbox also blocks
     # the Orca IPC socket, which would prevent workers from sending worker_done.
     codex_sandbox="workspace-write"
-    command="env ORCA_MODULE_DEV_WORKER=1 ORCA_WORKER_GUARD_ID=$(shell_quote "$guard_id") ORCA_WORKER_PROVIDER=codex CODEX_HOME=$(shell_quote "$codex_home_dir")"
+    command="env ORCA_CROSS_HARNESS_WORKER=1 ORCA_WORKER_GUARD_ID=$(shell_quote "$guard_id") ORCA_WORKER_PROVIDER=codex CODEX_HOME=$(shell_quote "$codex_home_dir")"
     if [[ -n "$worker_tmp_dir" ]]; then
       command+=" PYTHONDONTWRITEBYTECODE=1 TMPDIR=$(shell_quote "$worker_tmp_dir")"
     fi
@@ -97,7 +97,7 @@ provider_codex_build_command() {
     command+=" -c $(shell_quote "model_reasoning_effort=\"$effort\"")"
   else
     local env_vars=(
-      "ORCA_MODULE_DEV_WORKER=1"
+      "ORCA_CROSS_HARNESS_WORKER=1"
       "ORCA_WORKER_GUARD_ID=$(shell_quote "$guard_id")"
       "ORCA_WORKER_PROVIDER=codex"
     )

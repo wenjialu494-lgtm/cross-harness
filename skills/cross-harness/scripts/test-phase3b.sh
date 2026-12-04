@@ -9,8 +9,8 @@ if ! command -v python3 >/dev/null 2>&1 || ! python3 -c 'import sys; sys.exit(0 
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-MODULE_DEV_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-REPO_ROOT="$(cd "$MODULE_DEV_DIR/../.." && pwd)"
+CROSS_HARNESS_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+REPO_ROOT="$(cd "$CROSS_HARNESS_DIR/../.." && pwd)"
 
 TMP_ROOT="$(mktemp -d)"
 cleanup() {
@@ -19,10 +19,10 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Hermetic environment: clear MODULE_DEV_* overrides so host settings never leak in.
+# Hermetic environment: clear CROSS_HARNESS_* overrides so host settings never leak in.
 while IFS= read -r v; do
   [[ -z "$v" ]] || unset "$v"
-done < <(env | awk -F= '/^MODULE_DEV_/ {print $1}')
+done < <(env | awk -F= '/^CROSS_HARNESS_/ {print $1}')
 
 # Construct an isolated PATH without `orca` to prove zero Orca dependency.
 ISOLATED_BIN="$TMP_ROOT/isolated-bin"
@@ -142,7 +142,7 @@ tc_001() {
     [[ -x "$GATES_DIR/$p.sh" ]] || { fail_case "$tc" "missing executable plugin $GATES_DIR/$p.sh"; return; }
   done
 
-  cat >"$repo/.module-dev.toml" <<'EOF'
+  cat >"$repo/.cross-harness.toml" <<'EOF'
 schema_version = 1
 [gates]
 plugins = ["secret-scan"]
@@ -207,7 +207,7 @@ tc_002() {
   init_git_repo "$repo_d"
   init_git_repo "$repo_e"
 
-  cat >"$repo_b/.module-dev.toml" <<'EOF'
+  cat >"$repo_b/.cross-harness.toml" <<'EOF'
 schema_version = 1
 [gates]
 plugins = []
@@ -215,23 +215,23 @@ EOF
 
   local base_c
   base_c="$(git -C "$repo_c" rev-parse HEAD)"
-  cat >"$repo_c/.module-dev.toml" <<'EOF'
+  cat >"$repo_c/.cross-harness.toml" <<'EOF'
 schema_version = 1
 [gates]
 plugins = ["secret-scan"]
 EOF
   mkdir -p "$repo_c/templates"
   printf '<html><body>hello</body></html>\n' >"$repo_c/templates/a.html"
-  git -C "$repo_c" add .module-dev.toml templates/a.html
+  git -C "$repo_c" add .cross-harness.toml templates/a.html
   git -C "$repo_c" commit -q -m "add template"
 
-  cat >"$repo_d/.module-dev.toml" <<'EOF'
+  cat >"$repo_d/.cross-harness.toml" <<'EOF'
 schema_version = 1
 [gates]
 plugins = ["none"]
 EOF
 
-  printf 'schema_version = [broken\n' >"$repo_e/.module-dev.toml"
+  printf 'schema_version = [broken\n' >"$repo_e/.cross-harness.toml"
 
   # (1) no --repo and no --plugins -> legacy 3 plugins
   run_capture "$GATES_SCRIPT" "$task_dir"
@@ -589,7 +589,7 @@ tc_005() {
   local base_ok
   base_ok="$(git -C "$repo_ok" rev-parse HEAD)"
 
-  cat >"$repo_ok/.module-dev.toml" <<'EOF'
+  cat >"$repo_ok/.cross-harness.toml" <<'EOF'
 schema_version = 1
 [gates]
 plugins = ["secret-scan"]
@@ -610,7 +610,7 @@ with open(os.path.join(repo, "app.py"), "w", encoding="utf-8") as fh:
 with open(os.path.join(repo, "blob.bin"), "wb") as fh:
     fh.write(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + b"ghp_BinaryBlobShouldSkip1234567890\x00")
 PY
-  git -C "$repo_ok" add .module-dev.toml legacy.py app.py blob.bin
+  git -C "$repo_ok" add .cross-harness.toml legacy.py app.py blob.bin
   git -C "$repo_ok" commit -q -m "exemptions and deletions"
 
   run_capture "$GATES_SCRIPT" "$task_dir" --repo "$repo_ok" --base "$base_ok"
@@ -762,14 +762,14 @@ tc_007() {
   local base_sha
   base_sha="$(git -C "$repo" rev-parse HEAD)"
 
-  cat >"$repo/.module-dev.toml" <<'EOF'
+  cat >"$repo/.cross-harness.toml" <<'EOF'
 schema_version = 1
 [gates]
 plugins = ["secret-scan", "python-pytest"]
 EOF
   mkdir -p "$repo/app"
   printf 'def f(): return 1\n' >"$repo/app/mod.py"
-  git -C "$repo" add .module-dev.toml app/mod.py
+  git -C "$repo" add .cross-harness.toml app/mod.py
   git -C "$repo" commit -q -m "add python module"
 
   # (a1) PASS with --emit-events
@@ -889,8 +889,8 @@ PY
 
 tc_009() {
   local tc="TC-009"
-  local f1="$MODULE_DEV_DIR/SKILL.md"
-  local f2="$MODULE_DEV_DIR/references/standard-full-lifecycle.md"
+  local f1="$CROSS_HARNESS_DIR/SKILL.md"
+  local f2="$CROSS_HARNESS_DIR/references/standard-full-lifecycle.md"
   if python3 - "$f1" "$f2" <<'PY'
 import sys
 s1 = open(sys.argv[1], encoding="utf-8").read()
@@ -900,13 +900,13 @@ for doc_name, txt in (("SKILL.md", s1), ("standard-full-lifecycle.md", s2)):
     for kw in (
         "Core", "Plugin", "template-render", "url-contract", "ddl-crud",
         "secret-scan", "python-pytest", "--list-gates", "--plugins",
-        ".module-dev.toml", "gates.plugins"
+        ".cross-harness.toml", "gates.plugins"
     ):
         assert kw in txt, f"{doc_name} missing Phase 3B keyword: {kw}"
 
 # Preserve Phase 1/2/3A keywords in SKILL.md
 for kw in (
-    "coding_standards", ".module-dev.toml", "resolve-project-config.sh", "init-project.sh",
+    "coding_standards", ".cross-harness.toml", "resolve-project-config.sh", "init-project.sh",
     "templates/", "env-facts.md", "defect-escape-report.sh", "resolve-env-facts.sh",
     "check-env-facts.sh", "emit-event.sh", "--emit-events", "render-metrics.sh", "records"
 ):
@@ -914,7 +914,7 @@ for kw in (
 
 # Preserve Phase 1/2/3A keywords in standard-full-lifecycle.md
 for kw in (
-    "init-project.sh", ".module-dev.toml", "Model/Schema", "commands.build",
+    "init-project.sh", ".cross-harness.toml", "Model/Schema", "commands.build",
     "resolve-env-facts.sh", "check-env-facts.sh", "G9", "bug_escape_schema_version: 1",
     "--emit-events", "events.jsonl", "render-metrics.sh render-log"
 ):
@@ -934,7 +934,7 @@ tc_010() {
     return
   fi
 
-  if python3 - "$MODULE_DEV_DIR" <<'PY'
+  if python3 - "$CROSS_HARNESS_DIR" <<'PY'
 import os, re, sys
 
 mod_dir = sys.argv[1]
@@ -994,9 +994,9 @@ tc_012() {
   mkdir -p "$case_tmp"
 
   for forbidden in \
-    "$MODULE_DEV_DIR/trackers" \
-    "$MODULE_DEV_DIR/gates" \
-    "$REPO_ROOT/.module-dev.yaml"; do
+    "$CROSS_HARNESS_DIR/trackers" \
+    "$CROSS_HARNESS_DIR/gates" \
+    "$REPO_ROOT/.cross-harness.yaml"; do
     if [[ -e "$forbidden" ]]; then
       fail_case "$tc" "OUT-1/OUT-2 forbidden path exists: $forbidden"
       return
@@ -1049,7 +1049,7 @@ PY
   [[ "$LAST_RC" -eq 0 ]] || { fail_case "$tc" "init-project.sh rc=$LAST_RC err=$LAST_STDERR"; return; }
   run_capture "$RPC_SCRIPT" --repo "$repo" --json
   [[ "$LAST_RC" -eq 0 ]] || { fail_case "$tc" "resolve-project-config.sh rc=$LAST_RC err=$LAST_STDERR"; return; }
-  if ! python3 - "$LAST_STDOUT" "$repo/.module-dev.toml" <<'PY'
+  if ! python3 - "$LAST_STDOUT" "$repo/.cross-harness.toml" <<'PY'
 import json, sys
 d = json.loads(sys.argv[1])
 assert d["config"]["gates"] == {"core": [], "plugins": []}, d["config"]["gates"]

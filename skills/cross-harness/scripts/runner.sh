@@ -48,12 +48,12 @@ def print_help():
         "            [--stage <s>] [--timeout <sec>] [--output-file <path>] [--scope-file <path>] [--dry-run]\n"
         "  status    [--run-id <id>]\n\n"
         "Runner selection precedence:\n"
-        "  --runner <name> > MODULE_DEV_RUNNER > .module-dev.toml runner.type > headless\n"
+        "  --runner <name> > CROSS_HARNESS_RUNNER > .cross-harness.toml runner.type > headless\n"
         "Plugin discovery directories (later overrides earlier by name):\n"
         "  1. built-in skills/cross-harness/scripts/runners/\n"
-        "  2. ~/.module-dev/runners/\n"
+        "  2. ~/.cross-harness/runners/\n"
         "  3. repo config runner.dir (if configured)\n"
-        "  4. MODULE_DEV_RUNNER_DIR (colon-separated) and --runner-dir\n"
+        "  4. CROSS_HARNESS_RUNNER_DIR (colon-separated) and --runner-dir\n"
     )
 
 
@@ -96,7 +96,7 @@ def discover_runners(script_dir, repo_real, cfg_runner_dir, cli_runner_dirs):
 
     home_dir = os.environ.get("HOME", "")
     if home_dir:
-        user_dir = os.path.join(home_dir, ".module-dev", "runners")
+        user_dir = os.path.join(home_dir, ".cross-harness", "runners")
         if os.path.isdir(user_dir):
             search_dirs.append(("user", os.path.realpath(user_dir)))
 
@@ -105,7 +105,7 @@ def discover_runners(script_dir, repo_real, cfg_runner_dir, cli_runner_dirs):
         if (cand == repo_real or cand.startswith(repo_real + os.sep)) and os.path.isdir(cand):
             search_dirs.append(("repo-config", cand))
 
-    env_dirs = os.environ.get("MODULE_DEV_RUNNER_DIR", "")
+    env_dirs = os.environ.get("CROSS_HARNESS_RUNNER_DIR", "")
     for raw_d in (env_dirs.split(":") if env_dirs else []):
         raw_d = raw_d.strip()
         if raw_d and os.path.isdir(raw_d):
@@ -250,8 +250,8 @@ def main():
     if runner_cli_set:
         runner_name = runner_cli_val.strip()
         runner_source = "cli"
-    elif os.environ.get("MODULE_DEV_RUNNER", "").strip():
-        runner_name = os.environ["MODULE_DEV_RUNNER"].strip()
+    elif os.environ.get("CROSS_HARNESS_RUNNER", "").strip():
+        runner_name = os.environ["CROSS_HARNESS_RUNNER"].strip()
         runner_source = "env"
     else:
         runner_name = cfg_runner_type
@@ -270,11 +270,11 @@ def main():
         rest = ["--worktree"] + rest
 
     env = os.environ.copy()
-    env["MODULE_DEV_SCRIPTS_DIR"] = os.path.realpath(script_dir)
-    env["MODULE_DEV_REPO_ROOT"] = repo_real
-    env["MODULE_DEV_PROJECT_CONFIG_JSON"] = cfg_json_str
-    env["MODULE_DEV_RUNNER_NAME"] = runner_name
-    env["MODULE_DEV_RUNNER_SOURCE"] = runner_source
+    env["CROSS_HARNESS_SCRIPTS_DIR"] = os.path.realpath(script_dir)
+    env["CROSS_HARNESS_REPO_ROOT"] = repo_real
+    env["CROSS_HARNESS_PROJECT_CONFIG_JSON"] = cfg_json_str
+    env["CROSS_HARNESS_RUNNER_NAME"] = runner_name
+    env["CROSS_HARNESS_RUNNER_SOURCE"] = runner_source
 
     proc = subprocess.run([runner_path, action, "--repo", repo_real] + rest, env=env, capture_output=True, text=True)
     if proc.returncode != 0:

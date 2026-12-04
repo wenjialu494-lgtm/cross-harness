@@ -7,15 +7,15 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 # Ambient model settings can leak in from the host's Claude/Codex settings.
-# Each case must provide its own MODULE_DEV_* and ORCA_* values explicitly.
+# Each case must provide its own CROSS_HARNESS_* and ORCA_* values explicitly.
 while IFS= read -r ambient_var; do
   [[ -z "$ambient_var" ]] || unset "$ambient_var"
-done < <(env | awk -F= '/^(MODULE_DEV_|ORCA_SCOPE_FILE=|ORCA_WORKER_NO_COMMIT=|ORCA_MODULE_DEV_WORKER=|ORCA_AGY_POLICY_FILE=|ORCA_WORKER_GUARD_ID=)/ {print $1}')
+done < <(env | awk -F= '/^(CROSS_HARNESS_|ORCA_SCOPE_FILE=|ORCA_WORKER_NO_COMMIT=|ORCA_CROSS_HARNESS_WORKER=|ORCA_AGY_POLICY_FILE=|ORCA_WORKER_GUARD_ID=)/ {print $1}')
 
 export HOME="$TMP/home"
-export MODULE_DEV_CONFIG_REPO_ROOT="$TMP/config-root"
+export CROSS_HARNESS_CONFIG_REPO_ROOT="$TMP/config-root"
 export ORCA_WORKER_GUARD_DIR="$TMP/worker-guard"
-mkdir -p "$HOME" "$MODULE_DEV_CONFIG_REPO_ROOT" "$ORCA_WORKER_GUARD_DIR"
+mkdir -p "$HOME" "$CROSS_HARNESS_CONFIG_REPO_ROOT" "$ORCA_WORKER_GUARD_DIR"
 
 FAILURES=0
 LAST_OUTPUT=""
@@ -40,8 +40,8 @@ assert_not_contains() {
 }
 
 test_hermetic_model_environment() {
-  if env | grep -Eq '^MODULE_DEV_[A-Z][A-Z0-9]*_(MODEL|FALLBACK_MODEL|ESCALATION_MODEL|EFFORT|ESCALATION_EFFORT)_|^MODULE_DEV_(PROVIDER|FAMILY)_'; then
-    fail "ambient MODULE_DEV_* model settings leaked into the hermetic test environment"
+  if env | grep -Eq '^CROSS_HARNESS_[A-Z][A-Z0-9]*_(MODEL|FALLBACK_MODEL|ESCALATION_MODEL|EFFORT|ESCALATION_EFFORT)_|^CROSS_HARNESS_(PROVIDER|FAMILY)_'; then
+    fail "ambient CROSS_HARNESS_* model settings leaked into the hermetic test environment"
   fi
 }
 
@@ -618,39 +618,39 @@ EOF
 - 第1轮 | 设计评审 | 评审人 Codex/test-reviewer-model | 作者 Claude/test-author-model | PASS | accepted
 EOF
 
-  run_expect_status 0 env MODULE_DEV_CONFIG_REPO_ROOT="$MODULE_DEV_CONFIG_REPO_ROOT" \
-    MODULE_DEV_CODEX_MODEL_REQUIREMENTS=test-reviewer-model \
-    MODULE_DEV_CLAUDE_MODEL_REQUIREMENTS=test-author-model \
+  run_expect_status 0 env CROSS_HARNESS_CONFIG_REPO_ROOT="$CROSS_HARNESS_CONFIG_REPO_ROOT" \
+    CROSS_HARNESS_CODEX_MODEL_REQUIREMENTS=test-reviewer-model \
+    CROSS_HARNESS_CLAUDE_MODEL_REQUIREMENTS=test-author-model \
     "$ROOT/validate-stage.sh" "$task_dir" PLAN
 
   cat >"$config" <<'EOF'
-MODULE_DEV_CODEX_MODEL_REQUIREMENTS=test-reviewer-model
-MODULE_DEV_CLAUDE_MODEL_REQUIREMENTS=test-author-model
+CROSS_HARNESS_CODEX_MODEL_REQUIREMENTS=test-reviewer-model
+CROSS_HARNESS_CLAUDE_MODEL_REQUIREMENTS=test-author-model
 EOF
-  run_expect_status 0 env MODULE_DEV_CONFIG="$config" \
-    MODULE_DEV_CODEX_MODEL_REQUIREMENTS=same-test-model \
-    MODULE_DEV_CLAUDE_MODEL_REQUIREMENTS=same-test-model \
+  run_expect_status 0 env CROSS_HARNESS_CONFIG="$config" \
+    CROSS_HARNESS_CODEX_MODEL_REQUIREMENTS=same-test-model \
+    CROSS_HARNESS_CLAUDE_MODEL_REQUIREMENTS=same-test-model \
     "$ROOT/validate-stage.sh" "$task_dir" PLAN
 
   cat >"$task_dir/06-过程记录.md" <<'EOF'
 - 第1轮 | 设计评审 | Codex | PASS
 EOF
-  run_expect_status 2 env MODULE_DEV_CONFIG_REPO_ROOT="$MODULE_DEV_CONFIG_REPO_ROOT" \
-    MODULE_DEV_CODEX_MODEL_REQUIREMENTS=test-reviewer-model \
-    MODULE_DEV_CLAUDE_MODEL_REQUIREMENTS=test-author-model \
+  run_expect_status 2 env CROSS_HARNESS_CONFIG_REPO_ROOT="$CROSS_HARNESS_CONFIG_REPO_ROOT" \
+    CROSS_HARNESS_CODEX_MODEL_REQUIREMENTS=test-reviewer-model \
+    CROSS_HARNESS_CLAUDE_MODEL_REQUIREMENTS=test-author-model \
     "$ROOT/validate-stage.sh" "$task_dir" PLAN
   assert_contains "$LAST_OUTPUT" "match configuration" "validate-stage rejects legacy reviewer labels"
 
   cat >"$task_dir/06-过程记录.md" <<'EOF'
 - 第1轮 | 设计评审 | 评审人 Codex/same-test-model | 作者 Claude/same-test-model | PASS | accepted
 EOF
-  run_expect_status 2 env MODULE_DEV_CONFIG_REPO_ROOT="$MODULE_DEV_CONFIG_REPO_ROOT" \
-    MODULE_DEV_CODEX_MODEL_REQUIREMENTS=same-test-model \
-    MODULE_DEV_CLAUDE_MODEL_REQUIREMENTS=same-test-model \
+  run_expect_status 2 env CROSS_HARNESS_CONFIG_REPO_ROOT="$CROSS_HARNESS_CONFIG_REPO_ROOT" \
+    CROSS_HARNESS_CODEX_MODEL_REQUIREMENTS=same-test-model \
+    CROSS_HARNESS_CLAUDE_MODEL_REQUIREMENTS=same-test-model \
     "$ROOT/validate-stage.sh" "$task_dir" PLAN
   assert_contains "$LAST_OUTPUT" "same model" "validate-stage rejects same-family/same-model review"
 
-  run_expect_status 2 env MODULE_DEV_CONFIG_REPO_ROOT="$MODULE_DEV_CONFIG_REPO_ROOT" \
+  run_expect_status 2 env CROSS_HARNESS_CONFIG_REPO_ROOT="$CROSS_HARNESS_CONFIG_REPO_ROOT" \
     "$ROOT/validate-stage.sh" "$task_dir" PLAN
   assert_contains "$LAST_OUTPUT" "missing requirements models" "validate-stage reports missing model configuration"
 }
@@ -671,20 +671,20 @@ EOF
   cat >"$task_dir/06-过程记录.md" <<'EOF'
 - 第1轮 | 设计评审 | 评审人 Codex/rev-model | 作者 Antigravity/gemini-4-neon-xhigh | PASS | accepted
 EOF
-  run_expect_status 0 env MODULE_DEV_CONFIG_REPO_ROOT="$MODULE_DEV_CONFIG_REPO_ROOT" \
-    MODULE_DEV_PROVIDER_SPEC=antigravity \
-    MODULE_DEV_CODEX_MODEL_REQUIREMENTS=rev-model \
-    MODULE_DEV_ANTIGRAVITY_MODEL_REQUIREMENTS=gemini-4-neon-xhigh \
+  run_expect_status 0 env CROSS_HARNESS_CONFIG_REPO_ROOT="$CROSS_HARNESS_CONFIG_REPO_ROOT" \
+    CROSS_HARNESS_PROVIDER_SPEC=antigravity \
+    CROSS_HARNESS_CODEX_MODEL_REQUIREMENTS=rev-model \
+    CROSS_HARNESS_ANTIGRAVITY_MODEL_REQUIREMENTS=gemini-4-neon-xhigh \
     "$ROOT/validate-stage.sh" "$task_dir" PLAN
 
   # the record still says Claude author although spec is configured on antigravity -> rejected
   cat >"$task_dir/06-过程记录.md" <<'EOF'
 - 第1轮 | 设计评审 | 评审人 Codex/rev-model | 作者 Claude/gemini-4-neon-xhigh | PASS | accepted
 EOF
-  run_expect_status 2 env MODULE_DEV_CONFIG_REPO_ROOT="$MODULE_DEV_CONFIG_REPO_ROOT" \
-    MODULE_DEV_PROVIDER_SPEC=antigravity \
-    MODULE_DEV_CODEX_MODEL_REQUIREMENTS=rev-model \
-    MODULE_DEV_ANTIGRAVITY_MODEL_REQUIREMENTS=gemini-4-neon-xhigh \
+  run_expect_status 2 env CROSS_HARNESS_CONFIG_REPO_ROOT="$CROSS_HARNESS_CONFIG_REPO_ROOT" \
+    CROSS_HARNESS_PROVIDER_SPEC=antigravity \
+    CROSS_HARNESS_CODEX_MODEL_REQUIREMENTS=rev-model \
+    CROSS_HARNESS_ANTIGRAVITY_MODEL_REQUIREMENTS=gemini-4-neon-xhigh \
     "$ROOT/validate-stage.sh" "$task_dir" PLAN
   assert_contains "$LAST_OUTPUT" "does not match the configured spec provider 'antigravity'" "gate rejects a record naming the wrong author provider"
 
@@ -692,25 +692,25 @@ EOF
   cat >"$task_dir/06-过程记录.md" <<'EOF'
 - 第1轮 | 设计评审 | 评审人 Antigravity/gemini-4-neon-xhigh | 作者 Claude/author-model | PASS | accepted
 EOF
-  run_expect_status 0 env MODULE_DEV_CONFIG_REPO_ROOT="$MODULE_DEV_CONFIG_REPO_ROOT" \
-    MODULE_DEV_PROVIDER_DESIGN_REVIEWER=antigravity \
-    MODULE_DEV_ANTIGRAVITY_MODEL_REQUIREMENTS=gemini-4-neon-xhigh \
-    MODULE_DEV_CLAUDE_MODEL_REQUIREMENTS=author-model \
+  run_expect_status 0 env CROSS_HARNESS_CONFIG_REPO_ROOT="$CROSS_HARNESS_CONFIG_REPO_ROOT" \
+    CROSS_HARNESS_PROVIDER_DESIGN_REVIEWER=antigravity \
+    CROSS_HARNESS_ANTIGRAVITY_MODEL_REQUIREMENTS=gemini-4-neon-xhigh \
+    CROSS_HARNESS_CLAUDE_MODEL_REQUIREMENTS=author-model \
     "$ROOT/validate-stage.sh" "$task_dir" PLAN
 
   # a model that is not the configured one for that provider is still rejected
-  run_expect_status 2 env MODULE_DEV_CONFIG_REPO_ROOT="$MODULE_DEV_CONFIG_REPO_ROOT" \
-    MODULE_DEV_PROVIDER_DESIGN_REVIEWER=antigravity \
-    MODULE_DEV_ANTIGRAVITY_MODEL_REQUIREMENTS=some-other-model \
-    MODULE_DEV_CLAUDE_MODEL_REQUIREMENTS=author-model \
+  run_expect_status 2 env CROSS_HARNESS_CONFIG_REPO_ROOT="$CROSS_HARNESS_CONFIG_REPO_ROOT" \
+    CROSS_HARNESS_PROVIDER_DESIGN_REVIEWER=antigravity \
+    CROSS_HARNESS_ANTIGRAVITY_MODEL_REQUIREMENTS=some-other-model \
+    CROSS_HARNESS_CLAUDE_MODEL_REQUIREMENTS=author-model \
     "$ROOT/validate-stage.sh" "$task_dir" PLAN
   assert_contains "$LAST_OUTPUT" "recorded Antigravity reviewer" "gate names the provider in model mismatch errors"
 
   # missing key error names the keys of the configured providers
-  run_expect_status 2 env MODULE_DEV_CONFIG_REPO_ROOT="$MODULE_DEV_CONFIG_REPO_ROOT" \
-    MODULE_DEV_PROVIDER_SPEC=antigravity MODULE_DEV_CODEX_MODEL_REQUIREMENTS=rev-model \
+  run_expect_status 2 env CROSS_HARNESS_CONFIG_REPO_ROOT="$CROSS_HARNESS_CONFIG_REPO_ROOT" \
+    CROSS_HARNESS_PROVIDER_SPEC=antigravity CROSS_HARNESS_CODEX_MODEL_REQUIREMENTS=rev-model \
     "$ROOT/validate-stage.sh" "$task_dir" PLAN
-  assert_contains "$LAST_OUTPUT" "MODULE_DEV_ANTIGRAVITY_MODEL_REQUIREMENTS" "missing-model hint follows the configured provider"
+  assert_contains "$LAST_OUTPUT" "CROSS_HARNESS_ANTIGRAVITY_MODEL_REQUIREMENTS" "missing-model hint follows the configured provider"
 }
 
 test_validate_gates_g7() {
@@ -1063,15 +1063,15 @@ test_create_workers_profiles() {
   assert_contains "$LAST_OUTPUT" "configured fallback model" "create-workers documents configured fallback models"
   assert_contains "$LAST_OUTPUT" "effort must be high" "create-workers documents the mandatory high fallback effort"
 
-  run_expect_status 0 env MODULE_DEV_CODEX_MODEL_REQUIREMENTS=test-codex-model \
-    MODULE_DEV_CLAUDE_MODEL_REQUIREMENTS=test-claude-model \
+  run_expect_status 0 env CROSS_HARNESS_CODEX_MODEL_REQUIREMENTS=test-codex-model \
+    CROSS_HARNESS_CLAUDE_MODEL_REQUIREMENTS=test-claude-model \
     "$ROOT/create-workers.sh" --profile requirements --roles designer --dry-run
   assert_contains "$LAST_OUTPUT" '"claudeTitle": "Claude - Design Worker"' "designer role is explicit"
   assert_contains "$LAST_OUTPUT" '"codexModel": null' "designer does not require Codex model"
   assert_contains "$LAST_OUTPUT" '"codexCommand": null' "designer does not report a Codex command"
   assert_contains "$LAST_OUTPUT" "source=env" "resolution marks environment model selection"
 
-  run_expect_status 0 env MODULE_DEV_CLAUDE_MODEL_DIAGNOSIS=test-claude-model \
+  run_expect_status 0 env CROSS_HARNESS_CLAUDE_MODEL_DIAGNOSIS=test-claude-model \
     "$ROOT/create-workers.sh" --profile diagnosis --roles diagnosis --dry-run
   assert_contains "$LAST_OUTPUT" '"claudeRole": "diagnosis"' "diagnosis creates a Claude role"
   assert_contains "$LAST_OUTPUT" '"claudeTitle": "Claude - Bug Diagnosis Worker"' "diagnosis title is explicit"
@@ -1095,27 +1095,27 @@ test_create_workers_profiles() {
   assert_not_contains "$LAST_OUTPUT" "Bash(mysql:*)" "diagnosis cannot write through mysql"
   assert_not_contains "$LAST_OUTPUT" "Bash(psql:*)" "diagnosis cannot write through psql"
 
-  run_expect_status 0 env MODULE_DEV_CODEX_MODEL_FULL=test-codex-model \
+  run_expect_status 0 env CROSS_HARNESS_CODEX_MODEL_FULL=test-codex-model \
     "$ROOT/create-workers.sh" --profile full --roles implementer --dry-run
   assert_contains "$LAST_OUTPUT" '"codexEffort": "high"' "full implementation effort is high"
 
-  run_expect_status 0 env MODULE_DEV_CODEX_MODEL_CRITICAL=test-codex-model \
+  run_expect_status 0 env CROSS_HARNESS_CODEX_MODEL_CRITICAL=test-codex-model \
     "$ROOT/create-workers.sh" --profile critical --roles implementer --dry-run
   assert_contains "$LAST_OUTPUT" '"codexEffort": "high"' "critical Codex effort is high"
 
-  run_expect_status 0 env MODULE_DEV_CLAUDE_MODEL_CRITICAL=test-claude-model \
+  run_expect_status 0 env CROSS_HARNESS_CLAUDE_MODEL_CRITICAL=test-claude-model \
     "$ROOT/create-workers.sh" --profile critical --roles reviewer --dry-run
   assert_contains "$LAST_OUTPUT" '"claudeEffort": "xhigh"' "critical Claude effort remains xhigh"
 
-  run_expect_status 0 env MODULE_DEV_CODEX_MODEL_RECORDS=test-codex-model \
+  run_expect_status 0 env CROSS_HARNESS_CODEX_MODEL_RECORDS=test-codex-model \
     "$ROOT/create-workers.sh" --profile records --roles implementer --dry-run
   assert_contains "$LAST_OUTPUT" '"codexEffort": "low"' "records effort remains low"
 
-  run_expect_status 2 env MODULE_DEV_CLAUDE_MODEL_DIAGNOSIS= \
+  run_expect_status 2 env CROSS_HARNESS_CLAUDE_MODEL_DIAGNOSIS= \
     "$ROOT/create-workers.sh" --profile diagnosis --roles diagnosis --dry-run
   assert_contains "$LAST_OUTPUT" "no Claude model resolved" "missing required diagnosis mapping fails early"
 
-  run_expect_status 2 env MODULE_DEV_CLAUDE_MODEL_LIST_CMD="printf 'test-claude-model\n'" \
+  run_expect_status 2 env CROSS_HARNESS_CLAUDE_MODEL_LIST_CMD="printf 'test-claude-model\n'" \
     "$ROOT/create-workers.sh" --profile diagnosis --roles diagnosis \
     --claude-model unrecognized-model
   assert_contains "$LAST_OUTPUT" "模型 unrecognized-model 未被 agent 识别" \
@@ -1127,55 +1127,55 @@ test_model_config_precedence() {
   local home_root="$TMP/model-config-home"
   local explicit="$TMP/model-config-explicit.env"
   local template="$ROOT/../config.example.env"
-  mkdir -p "$repo_root" "$home_root/.module-dev"
+  mkdir -p "$repo_root" "$home_root/.cross-harness"
 
-  cat >"$repo_root/.module-dev.env" <<'EOF'
-MODULE_DEV_CODEX_MODEL_REQUIREMENTS=repo-codex-model
+  cat >"$repo_root/.cross-harness.env" <<'EOF'
+CROSS_HARNESS_CODEX_MODEL_REQUIREMENTS=repo-codex-model
 EOF
-  cat >"$home_root/.module-dev/config.env" <<'EOF'
-MODULE_DEV_CODEX_MODEL_REQUIREMENTS=home-codex-model
-MODULE_DEV_CLAUDE_MODEL_REQUIREMENTS=home-claude-model
+  cat >"$home_root/.cross-harness/config.env" <<'EOF'
+CROSS_HARNESS_CODEX_MODEL_REQUIREMENTS=home-codex-model
+CROSS_HARNESS_CLAUDE_MODEL_REQUIREMENTS=home-claude-model
 EOF
   cat >"$explicit" <<'EOF'
-MODULE_DEV_CODEX_MODEL_REQUIREMENTS=file-codex-model
-MODULE_DEV_CLAUDE_MODEL_REQUIREMENTS=file-claude-model
+CROSS_HARNESS_CODEX_MODEL_REQUIREMENTS=file-codex-model
+CROSS_HARNESS_CLAUDE_MODEL_REQUIREMENTS=file-claude-model
 EOF
 
   run_expect_status 0 env -i PATH="$PATH" HOME="$home_root" \
-    MODULE_DEV_CONFIG_REPO_ROOT="$repo_root" MODULE_DEV_CONFIG="$explicit" \
+    CROSS_HARNESS_CONFIG_REPO_ROOT="$repo_root" CROSS_HARNESS_CONFIG="$explicit" \
     "$ROOT/create-workers.sh" --profile requirements --roles both --dry-run
   assert_contains "$LAST_OUTPUT" "file-codex-model" "explicit config path wins over repo and home config"
   assert_contains "$LAST_OUTPUT" "file-claude-model" "explicit config path resolves both role models"
   assert_contains "$LAST_OUTPUT" "source=config:$explicit" "resolution names the explicit config source"
 
   run_expect_status 0 env -i PATH="$PATH" HOME="$home_root" \
-    MODULE_DEV_CONFIG_REPO_ROOT="$repo_root" MODULE_DEV_CONFIG= \
+    CROSS_HARNESS_CONFIG_REPO_ROOT="$repo_root" CROSS_HARNESS_CONFIG= \
     "$ROOT/create-workers.sh" --profile requirements --roles both --dry-run
   assert_contains "$LAST_OUTPUT" "repo-codex-model" "repo config wins when no explicit config is set"
   assert_contains "$LAST_OUTPUT" "home-claude-model" "repo config only overrides the keys it defines"
-  assert_contains "$LAST_OUTPUT" "source=config:$repo_root/.module-dev.env" \
+  assert_contains "$LAST_OUTPUT" "source=config:$repo_root/.cross-harness.env" \
     "resolution names the repo source for the overridden key"
-  assert_contains "$LAST_OUTPUT" "source=config:$home_root/.module-dev/config.env" \
+  assert_contains "$LAST_OUTPUT" "source=config:$home_root/.cross-harness/config.env" \
     "resolution names the home source for keys inherited from home"
 
-  rm -f "$repo_root/.module-dev.env"
+  rm -f "$repo_root/.cross-harness.env"
   run_expect_status 0 env -i PATH="$PATH" HOME="$home_root" \
-    MODULE_DEV_CONFIG_REPO_ROOT="$repo_root" MODULE_DEV_CONFIG= \
+    CROSS_HARNESS_CONFIG_REPO_ROOT="$repo_root" CROSS_HARNESS_CONFIG= \
     "$ROOT/create-workers.sh" --profile requirements --roles both --dry-run
   assert_contains "$LAST_OUTPUT" "home-codex-model" "home config is the last file source"
 
   run_expect_status 0 env -i PATH="$PATH" HOME="$home_root" \
-    MODULE_DEV_CONFIG_REPO_ROOT="$repo_root" MODULE_DEV_CONFIG="$explicit" \
-    MODULE_DEV_CODEX_MODEL_REQUIREMENTS=env-codex-model \
-    MODULE_DEV_CLAUDE_MODEL_REQUIREMENTS=env-claude-model \
+    CROSS_HARNESS_CONFIG_REPO_ROOT="$repo_root" CROSS_HARNESS_CONFIG="$explicit" \
+    CROSS_HARNESS_CODEX_MODEL_REQUIREMENTS=env-codex-model \
+    CROSS_HARNESS_CLAUDE_MODEL_REQUIREMENTS=env-claude-model \
     "$ROOT/create-workers.sh" --profile requirements --roles both --dry-run
   assert_contains "$LAST_OUTPUT" "file-codex-model" "config file overrides environment"
   assert_not_contains "$LAST_OUTPUT" "env-codex-model" "ambient model does not override a higher-precedence config key"
 
   run_expect_status 0 env -i PATH="$PATH" HOME="$home_root" \
-    MODULE_DEV_CONFIG_REPO_ROOT="$repo_root" MODULE_DEV_CONFIG="$explicit" \
-    MODULE_DEV_CODEX_MODEL_REQUIREMENTS=env-codex-model \
-    MODULE_DEV_CLAUDE_MODEL_REQUIREMENTS=env-claude-model \
+    CROSS_HARNESS_CONFIG_REPO_ROOT="$repo_root" CROSS_HARNESS_CONFIG="$explicit" \
+    CROSS_HARNESS_CODEX_MODEL_REQUIREMENTS=env-codex-model \
+    CROSS_HARNESS_CLAUDE_MODEL_REQUIREMENTS=env-claude-model \
     "$ROOT/create-workers.sh" --profile requirements --roles both --dry-run \
     --codex-model cli-codex-model --claude-model cli-claude-model
   assert_contains "$LAST_OUTPUT" "cli-codex-model" "CLI model overrides environment and file"
@@ -1183,35 +1183,35 @@ EOF
   assert_contains "$LAST_OUTPUT" "source=CLI" "resolution marks CLI model selection"
 
   cat >"$explicit" <<'EOF'
-MODULE_DEV_CODEX_MODEL_REQUIREMENTS=file-codex-model
+CROSS_HARNESS_CODEX_MODEL_REQUIREMENTS=file-codex-model
 EOF
-  cat >"$repo_root/.module-dev.env" <<'EOF'
-MODULE_DEV_CLAUDE_MODEL_REQUIREMENTS=repo-claude-model
+  cat >"$repo_root/.cross-harness.env" <<'EOF'
+CROSS_HARNESS_CLAUDE_MODEL_REQUIREMENTS=repo-claude-model
 EOF
   run_expect_status 0 env -i PATH="$PATH" HOME="$home_root" \
-    MODULE_DEV_CONFIG_REPO_ROOT="$repo_root" MODULE_DEV_CONFIG="$explicit" \
+    CROSS_HARNESS_CONFIG_REPO_ROOT="$repo_root" CROSS_HARNESS_CONFIG="$explicit" \
     "$ROOT/create-workers.sh" --profile requirements --roles both --dry-run
   assert_contains "$LAST_OUTPUT" "file-codex-model" "explicit config overrides the same repo key"
   assert_contains "$LAST_OUTPUT" "repo-claude-model" "lower-precedence files remain active for keys absent from explicit config"
   assert_contains "$LAST_OUTPUT" "source=config:$explicit" "resolution names the explicit config source"
-  assert_contains "$LAST_OUTPUT" "source=config:$repo_root/.module-dev.env" \
+  assert_contains "$LAST_OUTPUT" "source=config:$repo_root/.cross-harness.env" \
     "resolution keeps the repo source for inherited keys"
 
   cat >"$TMP/unsupported-config.env" <<'EOF'
-MODULE_DEV_MAIN_MODEL=host-only-model
+CROSS_HARNESS_MAIN_MODEL=host-only-model
 EOF
   run_expect_status 2 env -i PATH="$PATH" HOME="$home_root" \
-    MODULE_DEV_CONFIG_REPO_ROOT="$repo_root" MODULE_DEV_CONFIG="$TMP/unsupported-config.env" \
+    CROSS_HARNESS_CONFIG_REPO_ROOT="$repo_root" CROSS_HARNESS_CONFIG="$TMP/unsupported-config.env" \
     "$ROOT/create-workers.sh" --profile requirements --roles both --dry-run
   assert_contains "$LAST_OUTPUT" "unsupported config key" "configuration loader rejects non-whitelisted keys"
 
   run_expect_status 2 env -i PATH="$PATH" HOME="$home_root" \
-    MODULE_DEV_CONFIG_REPO_ROOT="$repo_root" \
-    MODULE_DEV_CONFIG="$TMP/missing-config.env" \
+    CROSS_HARNESS_CONFIG_REPO_ROOT="$repo_root" \
+    CROSS_HARNESS_CONFIG="$TMP/missing-config.env" \
     "$ROOT/create-workers.sh" --profile requirements --roles both --dry-run
-  assert_contains "$LAST_OUTPUT" "MODULE_DEV_CONFIG points to a missing file" "explicit missing config fails closed"
+  assert_contains "$LAST_OUTPUT" "CROSS_HARNESS_CONFIG points to a missing file" "explicit missing config fails closed"
 
-  run_expect_status 0 env -i PATH="$PATH" HOME="$home_root" MODULE_DEV_CONFIG="$template" \
+  run_expect_status 0 env -i PATH="$PATH" HOME="$home_root" CROSS_HARNESS_CONFIG="$template" \
     "$ROOT/create-workers.sh" --profile requirements --roles both --dry-run \
     --codex-model cli-codex-model --claude-model cli-claude-model
   assert_contains "$LAST_OUTPUT" "cli-codex-model" "config.example.env is a valid loadable template"
@@ -1228,7 +1228,7 @@ EOF
 EOF
 
   run_expect_status 5 "$ROOT/../../../scripts/validate-gates.sh" "$task_dir"
-  assert_contains "$LAST_OUTPUT" "FAIL G7" "module-dev owns the gate implementation"
+  assert_contains "$LAST_OUTPUT" "FAIL G7" "cross-harness owns the gate implementation"
   run_expect_status 5 "$ROOT/validate-gates.sh" "$task_dir"
   assert_contains "$LAST_OUTPUT" "FAIL G7" "the Orca gate path remains a compatible wrapper"
 }
@@ -1236,23 +1236,23 @@ EOF
 test_model_fallback_is_explicit() {
   local config="$TMP/model-fallback.env"
   cat >"$config" <<'EOF'
-MODULE_DEV_CODEX_MODEL_REQUIREMENTS=primary-codex-model
-MODULE_DEV_CODEX_FALLBACK_MODEL_REQUIREMENTS=fallback-codex-model
-MODULE_DEV_CODEX_EFFORT_REQUIREMENTS=high
-MODULE_DEV_CLAUDE_MODEL_REQUIREMENTS=primary-claude-model
-MODULE_DEV_CLAUDE_FALLBACK_MODEL_REQUIREMENTS=fallback-claude-model
-MODULE_DEV_CLAUDE_EFFORT_REQUIREMENTS=high
+CROSS_HARNESS_CODEX_MODEL_REQUIREMENTS=primary-codex-model
+CROSS_HARNESS_CODEX_FALLBACK_MODEL_REQUIREMENTS=fallback-codex-model
+CROSS_HARNESS_CODEX_EFFORT_REQUIREMENTS=high
+CROSS_HARNESS_CLAUDE_MODEL_REQUIREMENTS=primary-claude-model
+CROSS_HARNESS_CLAUDE_FALLBACK_MODEL_REQUIREMENTS=fallback-claude-model
+CROSS_HARNESS_CLAUDE_EFFORT_REQUIREMENTS=high
 EOF
-  run_expect_status 0 env -i PATH="$PATH" HOME="$HOME" MODULE_DEV_CONFIG="$config" \
+  run_expect_status 0 env -i PATH="$PATH" HOME="$HOME" CROSS_HARNESS_CONFIG="$config" \
     "$ROOT/create-workers.sh" --profile requirements --roles both --dry-run
   assert_contains "$LAST_OUTPUT" "primary-codex-model" "fallback does not trigger without explicit opt-in"
 
-  run_expect_status 2 env -i PATH="$PATH" HOME="$HOME" MODULE_DEV_CONFIG="$config" \
+  run_expect_status 2 env -i PATH="$PATH" HOME="$HOME" CROSS_HARNESS_CONFIG="$config" \
     "$ROOT/create-workers.sh" --profile requirements --roles both --dry-run \
     --allow-downgrade
   assert_contains "$LAST_OUTPUT" "--allow-downgrade requires --downgrade-reason" "explicit downgrade requires a reason"
 
-  run_expect_status 0 env -i PATH="$PATH" HOME="$HOME" MODULE_DEV_CONFIG="$config" \
+  run_expect_status 0 env -i PATH="$PATH" HOME="$HOME" CROSS_HARNESS_CONFIG="$config" \
     "$ROOT/create-workers.sh" --profile requirements --roles both --dry-run \
     --allow-downgrade --downgrade-reason "额度不足"
   assert_contains "$LAST_OUTPUT" "fallback-codex-model" "explicit opt-in selects configured Codex fallback"
@@ -1261,38 +1261,38 @@ EOF
   assert_contains "$LAST_OUTPUT" '"codexEffort": "high"' "Codex fallback uses high effort"
 
   cat >"$config" <<'EOF'
-MODULE_DEV_CODEX_MODEL_REQUIREMENTS=primary-codex-model
-MODULE_DEV_CODEX_FALLBACK_MODEL_REQUIREMENTS=fallback-codex-model
-MODULE_DEV_CODEX_EFFORT_REQUIREMENTS=low
-MODULE_DEV_CLAUDE_MODEL_REQUIREMENTS=primary-claude-model
-MODULE_DEV_CLAUDE_FALLBACK_MODEL_REQUIREMENTS=fallback-claude-model
-MODULE_DEV_CLAUDE_EFFORT_REQUIREMENTS=high
+CROSS_HARNESS_CODEX_MODEL_REQUIREMENTS=primary-codex-model
+CROSS_HARNESS_CODEX_FALLBACK_MODEL_REQUIREMENTS=fallback-codex-model
+CROSS_HARNESS_CODEX_EFFORT_REQUIREMENTS=low
+CROSS_HARNESS_CLAUDE_MODEL_REQUIREMENTS=primary-claude-model
+CROSS_HARNESS_CLAUDE_FALLBACK_MODEL_REQUIREMENTS=fallback-claude-model
+CROSS_HARNESS_CLAUDE_EFFORT_REQUIREMENTS=high
 EOF
-  run_expect_status 2 env -i PATH="$PATH" HOME="$HOME" MODULE_DEV_CONFIG="$config" \
+  run_expect_status 2 env -i PATH="$PATH" HOME="$HOME" CROSS_HARNESS_CONFIG="$config" \
     "$ROOT/create-workers.sh" --profile requirements --roles both --dry-run \
     --allow-downgrade --downgrade-reason "额度不足"
   assert_contains "$LAST_OUTPUT" "fallback run requires effort=high" "fallback fails closed on low effort"
 
   cat >"$config" <<'EOF'
-MODULE_DEV_CODEX_FALLBACK_MODEL_REQUIREMENTS=fallback-codex-model
-MODULE_DEV_CODEX_EFFORT_REQUIREMENTS=high
-MODULE_DEV_CLAUDE_FALLBACK_MODEL_REQUIREMENTS=fallback-claude-model
-MODULE_DEV_CLAUDE_EFFORT_REQUIREMENTS=high
+CROSS_HARNESS_CODEX_FALLBACK_MODEL_REQUIREMENTS=fallback-codex-model
+CROSS_HARNESS_CODEX_EFFORT_REQUIREMENTS=high
+CROSS_HARNESS_CLAUDE_FALLBACK_MODEL_REQUIREMENTS=fallback-claude-model
+CROSS_HARNESS_CLAUDE_EFFORT_REQUIREMENTS=high
 EOF
-  run_expect_status 2 env -i PATH="$PATH" HOME="$HOME" MODULE_DEV_CONFIG="$config" \
+  run_expect_status 2 env -i PATH="$PATH" HOME="$HOME" CROSS_HARNESS_CONFIG="$config" \
     "$ROOT/create-workers.sh" --profile requirements --roles both --dry-run
   assert_contains "$LAST_OUTPUT" "no Codex model resolved" "fallback does not replace a missing primary without opt-in"
 }
 
 test_model_preflight_failure() {
   run_expect_status 2 env -i PATH="$PATH" HOME="$HOME" \
-    MODULE_DEV_CODEX_MODEL_LIST_CMD="codex debug models" \
+    CROSS_HARNESS_CODEX_MODEL_LIST_CMD="codex debug models" \
     "$ROOT/create-workers.sh" --profile requirements --roles implementer \
     --codex-model unrecognized-model
   assert_contains "$LAST_OUTPUT" "模型 unrecognized-model 未被 agent 识别,请检查配置或先在 agent 侧注册" "preflight rejects unregistered Codex models"
 
   run_expect_status 2 env -i PATH="$PATH" HOME="$HOME" \
-    MODULE_DEV_CLAUDE_MODEL_LIST_CMD="printf 'test-claude-model\n'" \
+    CROSS_HARNESS_CLAUDE_MODEL_LIST_CMD="printf 'test-claude-model\n'" \
     "$ROOT/create-workers.sh" --profile requirements --roles designer \
     --claude-model unrecognized-model
   assert_contains "$LAST_OUTPUT" "模型 unrecognized-model 未被 agent 识别,请检查配置或先在 agent 侧注册" "preflight rejects unregistered Claude models"
@@ -1309,9 +1309,9 @@ MOCK
   chmod +x "$preflight"
 
   run_expect_status 0 env -i PATH="$PATH" HOME="$HOME" \
-    MODULE_DEV_CODEX_MODEL_LIST_CMD="$preflight" \
-    MODULE_DEV_CLAUDE_MODEL_LIST_CMD="$preflight" \
-    MODULE_DEV_PREFLIGHT_TIMEOUT=1 \
+    CROSS_HARNESS_CODEX_MODEL_LIST_CMD="$preflight" \
+    CROSS_HARNESS_CLAUDE_MODEL_LIST_CMD="$preflight" \
+    CROSS_HARNESS_PREFLIGHT_TIMEOUT=1 \
     MOCK_PREFLIGHT_MARKER="$marker" \
     "$ROOT/create-workers.sh" --profile standard --roles both --dry-run --print-resolution \
     --codex-model test-codex-model --claude-model test-claude-model
@@ -1322,8 +1322,8 @@ MOCK
 
 test_preflight_timeout_is_bounded() {
   run_expect_status 1 env -i PATH="/usr/bin:/bin" HOME="$HOME" \
-    MODULE_DEV_CODEX_MODEL_LIST_CMD="sleep 5" \
-    MODULE_DEV_PREFLIGHT_TIMEOUT=1 \
+    CROSS_HARNESS_CODEX_MODEL_LIST_CMD="sleep 5" \
+    CROSS_HARNESS_PREFLIGHT_TIMEOUT=1 \
     "$ROOT/create-workers.sh" --profile requirements --roles implementer \
     --codex-model test-codex-model
   assert_contains "$LAST_OUTPUT" "无法校验模型 test-codex-model" "preflight timeout reports unable-to-verify"
@@ -1341,7 +1341,7 @@ MOCK
   chmod +x "$preflight"
 
   run_expect_status 1 env -i PATH="/usr/bin:/bin" HOME="$HOME" \
-    MODULE_DEV_CODEX_MODEL_LIST_CMD="$preflight" \
+    CROSS_HARNESS_CODEX_MODEL_LIST_CMD="$preflight" \
     MOCK_PREFLIGHT_MARKER="$marker" \
     "$ROOT/create-workers.sh" --profile requirements --roles implementer \
     --codex-model test-codex-model --skip-preflight
@@ -1352,7 +1352,7 @@ MOCK
 }
 
 test_requirements_and_design_reviewer_roles() {
-  run_expect_status 0 env MODULE_DEV_CLAUDE_MODEL_REQUIREMENTS=test-claude-model \
+  run_expect_status 0 env CROSS_HARNESS_CLAUDE_MODEL_REQUIREMENTS=test-claude-model \
     "$ROOT/create-workers.sh" --profile requirements --roles requirements --dry-run
   assert_contains "$LAST_OUTPUT" '"claudeRole": "requirements"' "requirements role uses Claude"
   assert_contains "$LAST_OUTPUT" '"claudeTitle": "Claude - Requirements Worker"' "requirements title is explicit"
@@ -1362,7 +1362,7 @@ test_requirements_and_design_reviewer_roles() {
   assert_contains "$LAST_OUTPUT" "Bash(pytest:*)" "Claude worker allowlist supports Python pytest"
   assert_contains "$LAST_OUTPUT" "Bash(pnpm test:*)" "Claude worker allowlist supports frontend pnpm test"
 
-  run_expect_status 0 env MODULE_DEV_CODEX_MODEL_REQUIREMENTS=test-codex-model \
+  run_expect_status 0 env CROSS_HARNESS_CODEX_MODEL_REQUIREMENTS=test-codex-model \
     "$ROOT/create-workers.sh" --profile requirements --roles design-reviewer --dry-run
   assert_contains "$LAST_OUTPUT" '"codexRole": "design-reviewer"' "design-reviewer role uses Codex"
   assert_contains "$LAST_OUTPUT" '"codexTitle": "Codex - Design Review Worker"' "design-reviewer title is explicit"
@@ -1447,7 +1447,7 @@ EOF
 
 test_spec_role_and_standard_light_stage_and_gates_json() {
   # 1. --roles spec creates Claude Spec Worker
-  run_expect_status 0 env MODULE_DEV_CLAUDE_MODEL_REQUIREMENTS=test-claude-model \
+  run_expect_status 0 env CROSS_HARNESS_CLAUDE_MODEL_REQUIREMENTS=test-claude-model \
     "$ROOT/create-workers.sh" --profile requirements --roles spec --dry-run
   assert_contains "$LAST_OUTPUT" '"claudeRole": "spec"' "spec role uses Claude"
   assert_contains "$LAST_OUTPUT" '"claudeTitle": "Claude - Spec Worker"' "spec title is explicit"
@@ -1512,9 +1512,9 @@ EOF
   }
 }
 EOF
-  run_expect_status 0 env MODULE_DEV_CONFIG_REPO_ROOT="$MODULE_DEV_CONFIG_REPO_ROOT" \
-    MODULE_DEV_CODEX_MODEL_REQUIREMENTS=test-reviewer-model \
-    MODULE_DEV_CLAUDE_MODEL_REQUIREMENTS=test-author-model \
+  run_expect_status 0 env CROSS_HARNESS_CONFIG_REPO_ROOT="$CROSS_HARNESS_CONFIG_REPO_ROOT" \
+    CROSS_HARNESS_CODEX_MODEL_REQUIREMENTS=test-reviewer-model \
+    CROSS_HARNESS_CLAUDE_MODEL_REQUIREMENTS=test-author-model \
     "$ROOT/validate-stage.sh" "$std_dir" PLAN
   assert_contains "$LAST_OUTPUT" "REVIEW -> PLAN allowed" "FULL accepts structured gates.json design_review PASS"
 
@@ -1556,28 +1556,28 @@ EOF
 test_model_escalation_is_explicit() {
   local config="$TMP/escalation.env"
   cat >"$config" <<'EOF'
-MODULE_DEV_CLAUDE_MODEL_REQUIREMENTS=primary-claude-model
-MODULE_DEV_CLAUDE_EFFORT_REQUIREMENTS=high
-MODULE_DEV_CLAUDE_ESCALATION_EFFORT_REQUIREMENTS=xhigh
-MODULE_DEV_CODEX_MODEL_REQUIREMENTS=primary-codex-model
-MODULE_DEV_CODEX_EFFORT_REQUIREMENTS=high
-MODULE_DEV_CODEX_MODEL_STANDARD=primary-codex-model
-MODULE_DEV_CODEX_ESCALATION_MODEL_STANDARD=escalation-codex-model
-MODULE_DEV_CODEX_EFFORT_STANDARD=high
-MODULE_DEV_CODEX_ESCALATION_EFFORT_STANDARD=xhigh
-MODULE_DEV_CLAUDE_MODEL_STANDARD=primary-claude-model
-MODULE_DEV_CLAUDE_EFFORT_STANDARD=high
+CROSS_HARNESS_CLAUDE_MODEL_REQUIREMENTS=primary-claude-model
+CROSS_HARNESS_CLAUDE_EFFORT_REQUIREMENTS=high
+CROSS_HARNESS_CLAUDE_ESCALATION_EFFORT_REQUIREMENTS=xhigh
+CROSS_HARNESS_CODEX_MODEL_REQUIREMENTS=primary-codex-model
+CROSS_HARNESS_CODEX_EFFORT_REQUIREMENTS=high
+CROSS_HARNESS_CODEX_MODEL_STANDARD=primary-codex-model
+CROSS_HARNESS_CODEX_ESCALATION_MODEL_STANDARD=escalation-codex-model
+CROSS_HARNESS_CODEX_EFFORT_STANDARD=high
+CROSS_HARNESS_CODEX_ESCALATION_EFFORT_STANDARD=xhigh
+CROSS_HARNESS_CLAUDE_MODEL_STANDARD=primary-claude-model
+CROSS_HARNESS_CLAUDE_EFFORT_STANDARD=high
 EOF
 
   # 1. Normal run does not apply escalation keys automatically
-  run_expect_status 0 env -i PATH="$PATH" HOME="$HOME" MODULE_DEV_CONFIG="$config" \
+  run_expect_status 0 env -i PATH="$PATH" HOME="$HOME" CROSS_HARNESS_CONFIG="$config" \
     "$ROOT/create-workers.sh" --profile requirements --roles spec --dry-run
   assert_contains "$LAST_OUTPUT" '"claudeModel": "primary-claude-model"' "normal run keeps primary model"
   assert_contains "$LAST_OUTPUT" '"claudeEffort": "high"' "normal run keeps primary effort"
   assert_not_contains "$LAST_OUTPUT" "ESCALATION role=" "normal run does not emit ESCALATION"
 
   # 2. Effort-only escalation keeps primary model and upgrades effort to xhigh
-  run_expect_status 0 env -i PATH="$PATH" HOME="$HOME" MODULE_DEV_CONFIG="$config" \
+  run_expect_status 0 env -i PATH="$PATH" HOME="$HOME" CROSS_HARNESS_CONFIG="$config" \
     "$ROOT/create-workers.sh" --profile requirements --roles spec --dry-run \
     --escalate --escalation-reason "两轮设计评审未通过"
   assert_contains "$LAST_OUTPUT" '"claudeModel": "primary-claude-model"' "effort-only escalation keeps primary model"
@@ -1587,7 +1587,7 @@ EOF
   assert_contains "$LAST_OUTPUT" "ESCALATION role=claude:spec reason=两轮设计评审未通过" "escalation audit line is emitted"
 
   # 3. Model + effort escalation on Codex implementer
-  run_expect_status 0 env -i PATH="$PATH" HOME="$HOME" MODULE_DEV_CONFIG="$config" \
+  run_expect_status 0 env -i PATH="$PATH" HOME="$HOME" CROSS_HARNESS_CONFIG="$config" \
     "$ROOT/create-workers.sh" --profile standard --roles implementer --dry-run \
     --escalate --escalation-reason "两轮代码评审同根因P1未过"
   assert_contains "$LAST_OUTPUT" '"codexModel": "escalation-codex-model"' "model escalation selects configured Codex escalation model"
@@ -1597,21 +1597,21 @@ EOF
   assert_contains "$LAST_OUTPUT" "ESCALATION role=codex:implementer reason=两轮代码评审同根因P1未过" "Codex escalation audit line is emitted"
 
   # 4. --escalate requires --escalation-reason
-  run_expect_status 2 env -i PATH="$PATH" HOME="$HOME" MODULE_DEV_CONFIG="$config" \
+  run_expect_status 2 env -i PATH="$PATH" HOME="$HOME" CROSS_HARNESS_CONFIG="$config" \
     "$ROOT/create-workers.sh" --profile requirements --roles spec --dry-run --escalate
   assert_contains "$LAST_OUTPUT" "--escalate requires --escalation-reason" "escalation requires a reason"
 
   # 5. --escalate and --allow-downgrade are mutually exclusive
-  run_expect_status 2 env -i PATH="$PATH" HOME="$HOME" MODULE_DEV_CONFIG="$config" \
+  run_expect_status 2 env -i PATH="$PATH" HOME="$HOME" CROSS_HARNESS_CONFIG="$config" \
     "$ROOT/create-workers.sh" --profile requirements --roles spec --dry-run \
     --escalate --escalation-reason "r" --allow-downgrade --downgrade-reason "d"
   assert_contains "$LAST_OUTPUT" "mutually exclusive" "escalation and downgrade are mutually exclusive"
 
   # 6. Fail closed when active role has neither escalation model nor escalation effort configured
-  run_expect_status 2 env -i PATH="$PATH" HOME="$HOME" MODULE_DEV_CONFIG="$config" \
+  run_expect_status 2 env -i PATH="$PATH" HOME="$HOME" CROSS_HARNESS_CONFIG="$config" \
     "$ROOT/create-workers.sh" --profile standard --roles reviewer --dry-run \
     --escalate --escalation-reason "无配置角色测试"
-  assert_contains "$LAST_OUTPUT" "neither MODULE_DEV_CLAUDE_ESCALATION_MODEL_STANDARD nor MODULE_DEV_CLAUDE_ESCALATION_EFFORT_STANDARD is configured" \
+  assert_contains "$LAST_OUTPUT" "neither CROSS_HARNESS_CLAUDE_ESCALATION_MODEL_STANDARD nor CROSS_HARNESS_CLAUDE_ESCALATION_EFFORT_STANDARD is configured" \
     "escalation fails closed when target role has no escalation key"
 
   # 7. validate-stage accepts configured escalation model in design review records (06 & gates.json)
@@ -1629,10 +1629,10 @@ EOF
   cat >"$task_dir/06-过程记录.md" <<'EOF'
 - 第3轮 | 设计评审 | 评审人 Codex/primary-codex-model | 作者 Claude/escalation-claude-model | PASS | 升档通过
 EOF
-  run_expect_status 0 env MODULE_DEV_CONFIG_REPO_ROOT="$MODULE_DEV_CONFIG_REPO_ROOT" \
-    MODULE_DEV_CODEX_MODEL_REQUIREMENTS=primary-codex-model \
-    MODULE_DEV_CLAUDE_MODEL_REQUIREMENTS=primary-claude-model \
-    MODULE_DEV_CLAUDE_ESCALATION_MODEL_REQUIREMENTS=escalation-claude-model \
+  run_expect_status 0 env CROSS_HARNESS_CONFIG_REPO_ROOT="$CROSS_HARNESS_CONFIG_REPO_ROOT" \
+    CROSS_HARNESS_CODEX_MODEL_REQUIREMENTS=primary-codex-model \
+    CROSS_HARNESS_CLAUDE_MODEL_REQUIREMENTS=primary-claude-model \
+    CROSS_HARNESS_CLAUDE_ESCALATION_MODEL_REQUIREMENTS=escalation-claude-model \
     "$ROOT/validate-stage.sh" "$task_dir" PLAN
   assert_contains "$LAST_OUTPUT" "REVIEW -> PLAN allowed" "validate-stage accepts escalated Claude author in 06-过程记录.md"
 
@@ -1645,10 +1645,10 @@ EOF
   }
 }
 EOF
-  run_expect_status 0 env MODULE_DEV_CONFIG_REPO_ROOT="$MODULE_DEV_CONFIG_REPO_ROOT" \
-    MODULE_DEV_CODEX_MODEL_REQUIREMENTS=primary-codex-model \
-    MODULE_DEV_CLAUDE_MODEL_REQUIREMENTS=primary-claude-model \
-    MODULE_DEV_CLAUDE_ESCALATION_MODEL_REQUIREMENTS=escalation-claude-model \
+  run_expect_status 0 env CROSS_HARNESS_CONFIG_REPO_ROOT="$CROSS_HARNESS_CONFIG_REPO_ROOT" \
+    CROSS_HARNESS_CODEX_MODEL_REQUIREMENTS=primary-codex-model \
+    CROSS_HARNESS_CLAUDE_MODEL_REQUIREMENTS=primary-claude-model \
+    CROSS_HARNESS_CLAUDE_ESCALATION_MODEL_REQUIREMENTS=escalation-claude-model \
     "$ROOT/validate-stage.sh" "$task_dir" PLAN
   assert_contains "$LAST_OUTPUT" "REVIEW -> PLAN allowed" "validate-stage accepts escalated Claude author in gates.json"
 }
@@ -1681,7 +1681,7 @@ EOF
   assert_contains "$LAST_OUTPUT" "ORCA_SCOPE_FILE 不存在" "explicit missing ORCA_SCOPE_FILE fails closed"
 
   # Bug 1c: create-workers --scope-file wires ORCA_SCOPE_FILE into generated hook settings
-  run_expect_status 0 env MODULE_DEV_CLAUDE_MODEL_STANDARD=test-claude-model \
+  run_expect_status 0 env CROSS_HARNESS_CLAUDE_MODEL_STANDARD=test-claude-model \
     "$ROOT/create-workers.sh" --profile standard --roles reviewer --scope-file "$sg_dir/.orca-scope.json" --dry-run
   assert_contains "$(cat "$sg_dir/.orca-hooks-settings.json")" "ORCA_SCOPE_FILE=" \
     "create-workers wires ORCA_SCOPE_FILE into generated PreToolUse hook"
@@ -1808,9 +1808,9 @@ EOF
   cat >"$i3_dir/06-过程记录.md" <<'EOF'
 - 用户确认跳过设计评审
 EOF
-  run_expect_status 2 env MODULE_DEV_CONFIG_REPO_ROOT="$MODULE_DEV_CONFIG_REPO_ROOT" \
-    MODULE_DEV_CODEX_MODEL_REQUIREMENTS=test-reviewer-model \
-    MODULE_DEV_CLAUDE_MODEL_REQUIREMENTS=test-author-model \
+  run_expect_status 2 env CROSS_HARNESS_CONFIG_REPO_ROOT="$CROSS_HARNESS_CONFIG_REPO_ROOT" \
+    CROSS_HARNESS_CODEX_MODEL_REQUIREMENTS=test-reviewer-model \
+    CROSS_HARNESS_CLAUDE_MODEL_REQUIREMENTS=test-author-model \
     "$ROOT/validate-stage.sh" "$i3_dir" PLAN
 
   # 2. STANDARD + impact=I3 with design_review.status=pass PASSES validate-stage.sh
@@ -1823,9 +1823,9 @@ EOF
   }
 }
 EOF
-  run_expect_status 0 env MODULE_DEV_CONFIG_REPO_ROOT="$MODULE_DEV_CONFIG_REPO_ROOT" \
-    MODULE_DEV_CODEX_MODEL_REQUIREMENTS=test-reviewer-model \
-    MODULE_DEV_CLAUDE_MODEL_REQUIREMENTS=test-author-model \
+  run_expect_status 0 env CROSS_HARNESS_CONFIG_REPO_ROOT="$CROSS_HARNESS_CONFIG_REPO_ROOT" \
+    CROSS_HARNESS_CODEX_MODEL_REQUIREMENTS=test-reviewer-model \
+    CROSS_HARNESS_CLAUDE_MODEL_REQUIREMENTS=test-author-model \
     "$ROOT/validate-stage.sh" "$i3_dir" PLAN
   assert_contains "$LAST_OUTPUT" "REVIEW -> PLAN allowed" "STANDARD + impact=I3 passes with design_review.status=pass"
 
@@ -2093,8 +2093,8 @@ test_dispatch_task_verifies_active_markers_and_create_task_discipline() {
 
 test_create_workers_cwd_preserves_model() {
   run_expect_status 0 env \
-    MODULE_DEV_CODEX_MODEL_STANDARD=configured-codex-model \
-    MODULE_DEV_CLAUDE_MODEL_STANDARD=configured-claude-model \
+    CROSS_HARNESS_CODEX_MODEL_STANDARD=configured-codex-model \
+    CROSS_HARNESS_CLAUDE_MODEL_STANDARD=configured-claude-model \
     "$ROOT/create-workers.sh" --profile standard --roles both --cwd /tmp/target-repo --dry-run
   assert_contains "$LAST_OUTPUT" '"cwd": "/tmp/target-repo"' \
     "create-workers --cwd records cwd in JSON output"
@@ -2114,9 +2114,9 @@ test_worker_stop_hook_and_wiring() {
   local log_file="$TMP/stop-hook-orca.log"
   mkdir -p "$guard_dir"
 
-  # 1. Manual session guard (ORCA_MODULE_DEV_WORKER unset): returns {} exit 0 without calling orca
+  # 1. Manual session guard (ORCA_CROSS_HARNESS_WORKER unset): returns {} exit 0 without calling orca
   : >"$log_file"
-  run_expect_status 0 env -u ORCA_MODULE_DEV_WORKER ORCA_WORKER_GUARD_DIR="$guard_dir" \
+  run_expect_status 0 env -u ORCA_CROSS_HARNESS_WORKER ORCA_WORKER_GUARD_DIR="$guard_dir" \
     MOCK_ORCA_LOG="$log_file" PATH="$TMP/bin:$PATH" \
     bash -c 'printf "%s" "$1" | "$2"' _ '{"hook_event_name":"Stop","last_assistant_message":"done"}' "$hook"
   assert_contains "$LAST_OUTPUT" "{}" "manual session returns empty JSON object"
@@ -2127,7 +2127,7 @@ test_worker_stop_hook_and_wiring() {
   local done_guard="$guard_dir/wk_done.json"
   printf '{"taskId":"task_done_1","terminal":"term_done","runId":"run_done","nudges":0,"escalated":false}\n' >"$done_guard"
   : >"$log_file"
-  run_expect_status 0 env ORCA_MODULE_DEV_WORKER=1 ORCA_WORKER_GUARD_ID=wk_done ORCA_WORKER_GUARD_DIR="$guard_dir" \
+  run_expect_status 0 env ORCA_CROSS_HARNESS_WORKER=1 ORCA_WORKER_GUARD_ID=wk_done ORCA_WORKER_GUARD_DIR="$guard_dir" \
     MOCK_ORCA_LOG="$log_file" \
     MOCK_CHECK_ALL_JSON='{"ok":true,"result":{"messages":[{"type":"worker_done","payload":{"taskId":"task_done_1","outcome":"succeeded"}}]}}' \
     PATH="$TMP/bin:$PATH" \
@@ -2144,7 +2144,7 @@ test_worker_stop_hook_and_wiring() {
   local nudge_guard="$guard_dir/wk_nudge.json"
   printf '{"taskId":"task_nudge_1","terminal":"term_nudge","runId":"run_nudge","nudges":0,"escalated":false}\n' >"$nudge_guard"
   : >"$log_file"
-  run_expect_status 0 env ORCA_MODULE_DEV_WORKER=1 ORCA_WORKER_GUARD_ID=wk_nudge ORCA_WORKER_GUARD_DIR="$guard_dir" \
+  run_expect_status 0 env ORCA_CROSS_HARNESS_WORKER=1 ORCA_WORKER_GUARD_ID=wk_nudge ORCA_WORKER_GUARD_DIR="$guard_dir" \
     MOCK_ORCA_LOG="$log_file" PATH="$TMP/bin:$PATH" \
     bash -c 'printf "%s" "$1" | "$2"' _ '{"hook_event_name":"Stop","last_assistant_message":"I will check next"}' "$hook"
   assert_contains "$LAST_OUTPUT" '"decision": "block"' "premature stop #1 blocks stop"
@@ -2152,7 +2152,7 @@ test_worker_stop_hook_and_wiring() {
   assert_contains "$(cat "$nudge_guard")" '"nudges": 1' "premature stop #1 increments nudges to 1"
   assert_not_contains "$(cat "$log_file")" "send " "premature stop #1 does not escalate yet"
 
-  run_expect_status 0 env ORCA_MODULE_DEV_WORKER=1 ORCA_WORKER_GUARD_ID=wk_nudge ORCA_WORKER_GUARD_DIR="$guard_dir" \
+  run_expect_status 0 env ORCA_CROSS_HARNESS_WORKER=1 ORCA_WORKER_GUARD_ID=wk_nudge ORCA_WORKER_GUARD_DIR="$guard_dir" \
     MOCK_ORCA_LOG="$log_file" PATH="$TMP/bin:$PATH" \
     bash -c 'printf "%s" "$1" | "$2"' _ '{"hook_event_name":"Stop","last_assistant_message":"still thinking"}' "$hook"
   assert_contains "$LAST_OUTPUT" '"decision": "block"' "premature stop #2 blocks stop"
@@ -2160,7 +2160,7 @@ test_worker_stop_hook_and_wiring() {
   assert_not_contains "$(cat "$log_file")" "send " "premature stop #2 does not escalate yet"
 
   # 4. Premature stop #3 (nudges == 2, still no worker_done): sends escalation with taskId and snippet, marks escalated=true, returns {}
-  run_expect_status 0 env ORCA_MODULE_DEV_WORKER=1 ORCA_WORKER_GUARD_ID=wk_nudge ORCA_WORKER_GUARD_DIR="$guard_dir" \
+  run_expect_status 0 env ORCA_CROSS_HARNESS_WORKER=1 ORCA_WORKER_GUARD_ID=wk_nudge ORCA_WORKER_GUARD_DIR="$guard_dir" \
     MOCK_ORCA_LOG="$log_file" PATH="$TMP/bin:$PATH" \
     bash -c 'printf "%s" "$1" | "$2"' _ '{"hook_event_name":"Stop","last_assistant_message":"final silent stop snippet"}' "$hook"
   assert_contains "$LAST_OUTPUT" "{}" "premature stop #3 allows stop after escalating"
@@ -2174,7 +2174,7 @@ test_worker_stop_hook_and_wiring() {
   local err_guard="$guard_dir/wk_err.json"
   printf '{"taskId":"task_err_1","terminal":"term_err","runId":"run_err","nudges":0,"escalated":false}\n' >"$err_guard"
   : >"$log_file"
-  run_expect_status 0 env ORCA_MODULE_DEV_WORKER=1 ORCA_WORKER_GUARD_ID=wk_err ORCA_WORKER_GUARD_DIR="$guard_dir" \
+  run_expect_status 0 env ORCA_CROSS_HARNESS_WORKER=1 ORCA_WORKER_GUARD_ID=wk_err ORCA_WORKER_GUARD_DIR="$guard_dir" \
     MOCK_ORCA_LOG="$log_file" PATH="$TMP/bin:$PATH" \
     bash -c 'printf "%s" "$1" | "$2"' _ '{"hook_event_name":"Stop","last_assistant_message":"Error: 401 Unauthorized from upstream"}' "$hook"
   assert_contains "$LAST_OUTPUT" "{}" "hard error allows stop immediately with {}"
@@ -2185,11 +2185,11 @@ test_worker_stop_hook_and_wiring() {
 
   # 6. create-workers.sh --dry-run wiring + reviewer allowlist + dispatch-task.sh guard file creation
   run_expect_status 0 env \
-    MODULE_DEV_CODEX_MODEL_STANDARD=configured-codex-model \
-    MODULE_DEV_CLAUDE_MODEL_STANDARD=configured-claude-model \
+    CROSS_HARNESS_CODEX_MODEL_STANDARD=configured-codex-model \
+    CROSS_HARNESS_CLAUDE_MODEL_STANDARD=configured-claude-model \
     ORCA_WORKER_GUARD_DIR="$guard_dir" \
     "$ROOT/create-workers.sh" --profile standard --roles both --dry-run
-  assert_contains "$LAST_OUTPUT" "ORCA_MODULE_DEV_WORKER=1" "create-workers wires ORCA_MODULE_DEV_WORKER=1"
+  assert_contains "$LAST_OUTPUT" "ORCA_CROSS_HARNESS_WORKER=1" "create-workers wires ORCA_CROSS_HARNESS_WORKER=1"
   assert_contains "$LAST_OUTPUT" "ORCA_WORKER_PROVIDER=claude" "create-workers wires ORCA_WORKER_PROVIDER=claude"
   assert_contains "$LAST_OUTPUT" "ORCA_WORKER_PROVIDER=codex" "create-workers wires ORCA_WORKER_PROVIDER=codex"
   assert_contains "$LAST_OUTPUT" "CODEX_HOME=" "create-workers wires isolated CODEX_HOME for Codex"
@@ -2223,7 +2223,7 @@ test_create_workers_codex_shared_home_and_hooks_review_trust() {
 
   # 1. --dry-run uses shared CODEX_HOME while keeping unique ORCA_WORKER_GUARD_ID
   run_expect_status 0 env \
-    MODULE_DEV_CODEX_MODEL_STANDARD=test-codex-model \
+    CROSS_HARNESS_CODEX_MODEL_STANDARD=test-codex-model \
     ORCA_WORKER_GUARD_DIR="$guard_dir" \
     "$ROOT/create-workers.sh" --profile standard --roles implementer --dry-run
   assert_contains "$LAST_OUTPUT" "CODEX_HOME=$guard_dir/codex-home-shared" \
@@ -2236,7 +2236,7 @@ test_create_workers_codex_shared_home_and_hooks_review_trust() {
   rm -f "$send_marker"
   run_expect_status 0 env \
     PATH="$TMP/bin:$PATH" \
-    MODULE_DEV_CODEX_MODEL_STANDARD=test-codex-model \
+    CROSS_HARNESS_CODEX_MODEL_STANDARD=test-codex-model \
     ORCA_WORKER_GUARD_DIR="$guard_dir" \
     MOCK_ORCA_LOG="$log_file" \
     MOCK_TERMINAL_SEND_MARKER="$send_marker" \
@@ -2262,7 +2262,7 @@ test_create_workers_codex_shared_home_and_hooks_review_trust() {
   before_stat="$(python3 -c 'import os,sys; print(f"{s.st_ino}:{s.st_mtime_ns}" if os.path.exists(sys.argv[1]) and (s:=os.stat(sys.argv[1])) else "missing")' "$hooks_json")"
   run_expect_status 0 env \
     PATH="$TMP/bin:$PATH" \
-    MODULE_DEV_CODEX_MODEL_STANDARD=test-codex-model \
+    CROSS_HARNESS_CODEX_MODEL_STANDARD=test-codex-model \
     ORCA_WORKER_GUARD_DIR="$guard_dir" \
     MOCK_ORCA_LOG="$log_file" \
     MOCK_TERMINAL_SEND_MARKER="$send_marker" \
@@ -2289,7 +2289,7 @@ test_create_workers_codex_shared_home_and_hooks_review_trust() {
   rm -f "$send_marker"
   run_expect_status 0 env \
     PATH="$TMP/bin:$PATH" \
-    MODULE_DEV_CODEX_MODEL_STANDARD=test-codex-model \
+    CROSS_HARNESS_CODEX_MODEL_STANDARD=test-codex-model \
     ORCA_WORKER_GUARD_DIR="$guard_dir" \
     MOCK_ORCA_LOG="$log_file" \
     MOCK_TERMINAL_SEND_MARKER="$send_marker" \
@@ -2307,7 +2307,7 @@ test_create_workers_codex_shared_home_and_hooks_review_trust() {
   rm -f "$send_marker"
   run_expect_status 0 env \
     PATH="$TMP/bin:$PATH" \
-    MODULE_DEV_CODEX_MODEL_STANDARD=test-codex-model \
+    CROSS_HARNESS_CODEX_MODEL_STANDARD=test-codex-model \
     ORCA_WORKER_GUARD_DIR="$guard_dir" \
     MOCK_ORCA_LOG="$log_file" \
     MOCK_TERMINAL_SEND_MARKER="$send_marker" \
@@ -2537,7 +2537,7 @@ test_antigravity_tui_markers() {
 }
 
 test_worker_provider_configuration() {
-  local cfgbase="MODULE_DEV_CODEX_MODEL_STANDARD=c-std MODULE_DEV_CLAUDE_MODEL_STANDARD=l-std MODULE_DEV_ANTIGRAVITY_MODEL_STANDARD=gemini-4-hydrogen-high"
+  local cfgbase="CROSS_HARNESS_CODEX_MODEL_STANDARD=c-std CROSS_HARNESS_CLAUDE_MODEL_STANDARD=l-std CROSS_HARNESS_ANTIGRAVITY_MODEL_STANDARD=gemini-4-hydrogen-high"
   local guard_dir="$TMP/provider-guard"
   mkdir -p "$guard_dir"
 
@@ -2548,7 +2548,7 @@ test_worker_provider_configuration() {
   assert_contains "$LAST_OUTPUT" "antigravity	family=google" "list-providers reports antigravity family"
 
   # 2. config can move the implementer role onto antigravity
-  run_expect_status 0 env $cfgbase MODULE_DEV_PROVIDER_IMPLEMENTER=antigravity ORCA_WORKER_GUARD_DIR="$guard_dir" \
+  run_expect_status 0 env $cfgbase CROSS_HARNESS_PROVIDER_IMPLEMENTER=antigravity ORCA_WORKER_GUARD_DIR="$guard_dir" \
     "$ROOT/create-workers.sh" --profile standard --roles implementer --dry-run
   assert_contains "$LAST_OUTPUT" '"provider": "antigravity"' "implementer role runs on antigravity"
   assert_contains "$LAST_OUTPUT" '"title": "Antigravity - Implementation Worker"' "antigravity worker title follows role"
@@ -2560,76 +2560,76 @@ test_worker_provider_configuration() {
   assert_contains "$LAST_OUTPUT" '"codexRole": null' "legacy codex view is empty when codex is not used"
 
   # 3. effort is passed for ids without baked-in effort, and a mismatch warns
-  run_expect_status 0 env $cfgbase MODULE_DEV_ANTIGRAVITY_MODEL_STANDARD=gemini-plain-model \
+  run_expect_status 0 env $cfgbase CROSS_HARNESS_ANTIGRAVITY_MODEL_STANDARD=gemini-plain-model \
     ORCA_WORKER_GUARD_DIR="$guard_dir" \
     "$ROOT/create-workers.sh" --profile standard --roles implementer --provider implementer=antigravity --dry-run
   assert_contains "$LAST_OUTPUT" "agy --model gemini-plain-model --effort high" "effort passed when model id has none"
-  run_expect_status 0 env $cfgbase MODULE_DEV_ANTIGRAVITY_MODEL_STANDARD=gemini-pro-orchestrator-neon \
+  run_expect_status 0 env $cfgbase CROSS_HARNESS_ANTIGRAVITY_MODEL_STANDARD=gemini-pro-orchestrator-neon \
     ORCA_WORKER_GUARD_DIR="$guard_dir" \
     "$ROOT/create-workers.sh" --profile standard --roles implementer --provider implementer=antigravity --dry-run
   assert_contains "$LAST_OUTPUT" "agy --model gemini-pro-orchestrator-neon --settings" "orchestrator ids never get --effort"
-  run_expect_status 0 env $cfgbase MODULE_DEV_ANTIGRAVITY_MODEL_STANDARD=gemini-4-hydrogen-low \
+  run_expect_status 0 env $cfgbase CROSS_HARNESS_ANTIGRAVITY_MODEL_STANDARD=gemini-4-hydrogen-low \
     ORCA_WORKER_GUARD_DIR="$guard_dir" \
     "$ROOT/create-workers.sh" --profile standard --roles implementer --provider implementer=antigravity --dry-run
   assert_not_contains "$LAST_OUTPUT" "already encodes effort" "a profile-default effort never contradicts the model id"
-  run_expect_status 0 env $cfgbase MODULE_DEV_ANTIGRAVITY_MODEL_STANDARD=gemini-4-hydrogen-low MODULE_DEV_ANTIGRAVITY_EFFORT_STANDARD=high \
+  run_expect_status 0 env $cfgbase CROSS_HARNESS_ANTIGRAVITY_MODEL_STANDARD=gemini-4-hydrogen-low CROSS_HARNESS_ANTIGRAVITY_EFFORT_STANDARD=high \
     ORCA_WORKER_GUARD_DIR="$guard_dir" \
     "$ROOT/create-workers.sh" --profile standard --roles implementer --provider implementer=antigravity --dry-run
   assert_contains "$LAST_OUTPUT" "already encodes effort=low" "explicit effort that contradicts the model id is surfaced"
 
   # 4. role+profile config beats role config; CLI beats config
-  run_expect_status 0 env $cfgbase MODULE_DEV_PROVIDER_IMPLEMENTER=claude MODULE_DEV_PROVIDER_IMPLEMENTER_STANDARD=antigravity \
+  run_expect_status 0 env $cfgbase CROSS_HARNESS_PROVIDER_IMPLEMENTER=claude CROSS_HARNESS_PROVIDER_IMPLEMENTER_STANDARD=antigravity \
     ORCA_WORKER_GUARD_DIR="$guard_dir" \
     "$ROOT/create-workers.sh" --profile standard --roles implementer --dry-run
   assert_contains "$LAST_OUTPUT" '"provider": "antigravity"' "role_profile key wins over role key"
-  run_expect_status 0 env $cfgbase MODULE_DEV_PROVIDER_IMPLEMENTER=antigravity ORCA_WORKER_GUARD_DIR="$guard_dir" \
+  run_expect_status 0 env $cfgbase CROSS_HARNESS_PROVIDER_IMPLEMENTER=antigravity ORCA_WORKER_GUARD_DIR="$guard_dir" \
     "$ROOT/create-workers.sh" --profile standard --roles implementer --provider implementer=codex --dry-run
   assert_contains "$LAST_OUTPUT" '"provider": "codex"' "--provider overrides config"
   assert_contains "$LAST_OUTPUT" "provider-source=CLI" "resolution marks the CLI as provider source"
 
   # 5. cross-family review guard
-  run_expect_status 2 env $cfgbase MODULE_DEV_PROVIDER_IMPLEMENTER=claude ORCA_WORKER_GUARD_DIR="$guard_dir" \
+  run_expect_status 2 env $cfgbase CROSS_HARNESS_PROVIDER_IMPLEMENTER=claude ORCA_WORKER_GUARD_DIR="$guard_dir" \
     "$ROOT/create-workers.sh" --profile standard --roles both --dry-run
   assert_contains "$LAST_OUTPUT" "same model family 'anthropic'" "same-family implementer/reviewer is an error"
-  run_expect_status 2 env $cfgbase MODULE_DEV_PROVIDER_IMPLEMENTER=claude ORCA_WORKER_GUARD_DIR="$guard_dir" \
+  run_expect_status 2 env $cfgbase CROSS_HARNESS_PROVIDER_IMPLEMENTER=claude ORCA_WORKER_GUARD_DIR="$guard_dir" \
     "$ROOT/create-workers.sh" --profile standard --roles implementer --dry-run
   assert_contains "$LAST_OUTPUT" "same model family" "guard also checks the peer role that is not launched now"
-  run_expect_status 2 env $cfgbase MODULE_DEV_PROVIDER_IMPLEMENTER=claude ORCA_WORKER_GUARD_DIR="$guard_dir" \
+  run_expect_status 2 env $cfgbase CROSS_HARNESS_PROVIDER_IMPLEMENTER=claude ORCA_WORKER_GUARD_DIR="$guard_dir" \
     "$ROOT/create-workers.sh" --profile standard --roles both --dry-run --allow-same-family
   assert_contains "$LAST_OUTPUT" "--allow-same-family requires --same-family-reason" "exception needs a recorded reason"
-  run_expect_status 0 env $cfgbase MODULE_DEV_PROVIDER_IMPLEMENTER=claude ORCA_WORKER_GUARD_DIR="$guard_dir" \
+  run_expect_status 0 env $cfgbase CROSS_HARNESS_PROVIDER_IMPLEMENTER=claude ORCA_WORKER_GUARD_DIR="$guard_dir" \
     "$ROOT/create-workers.sh" --profile standard --roles both --dry-run --allow-same-family --same-family-reason "无Codex额度"
   assert_contains "$LAST_OUTPUT" "SAME-FAMILY implementer=claude reviewer=claude family=anthropic reason=无Codex额度" "allowed exception is printed for the audit log"
-  run_expect_status 0 env $cfgbase MODULE_DEV_CLAUDE_MODEL_RECORDS=l-rec MODULE_DEV_PROVIDER_IMPLEMENTER=claude MODULE_DEV_PROVIDER_REVIEWER=claude ORCA_WORKER_GUARD_DIR="$guard_dir" \
+  run_expect_status 0 env $cfgbase CROSS_HARNESS_CLAUDE_MODEL_RECORDS=l-rec CROSS_HARNESS_PROVIDER_IMPLEMENTER=claude CROSS_HARNESS_PROVIDER_REVIEWER=claude ORCA_WORKER_GUARD_DIR="$guard_dir" \
     "$ROOT/create-workers.sh" --profile records --roles both --dry-run
   assert_not_contains "$LAST_OUTPUT" "same model family" "records profile is not a cross-review pair"
 
   # spec on antigravity + design-reviewer on claude, launched alone: the unconfigured alias roles must not shadow spec
-  run_expect_status 0 env $cfgbase MODULE_DEV_CLAUDE_MODEL_REQUIREMENTS=l-req MODULE_DEV_ANTIGRAVITY_MODEL_REQUIREMENTS=gemini-4-hydrogen-high \
-    MODULE_DEV_PROVIDER_SPEC=antigravity MODULE_DEV_PROVIDER_DESIGN_REVIEWER=claude ORCA_WORKER_GUARD_DIR="$guard_dir" \
+  run_expect_status 0 env $cfgbase CROSS_HARNESS_CLAUDE_MODEL_REQUIREMENTS=l-req CROSS_HARNESS_ANTIGRAVITY_MODEL_REQUIREMENTS=gemini-4-hydrogen-high \
+    CROSS_HARNESS_PROVIDER_SPEC=antigravity CROSS_HARNESS_PROVIDER_DESIGN_REVIEWER=claude ORCA_WORKER_GUARD_DIR="$guard_dir" \
     "$ROOT/create-workers.sh" --profile requirements --roles design-reviewer --dry-run
   assert_not_contains "$LAST_OUTPUT" "same model family" "alias roles do not shadow a configured spec provider"
   assert_contains "$LAST_OUTPUT" "RESOLUTION role=claude:design-reviewer" "design-reviewer runs on claude"
   # legacy alias roles follow spec's provider when they have no setting of their own
-  run_expect_status 0 env $cfgbase MODULE_DEV_ANTIGRAVITY_MODEL_REQUIREMENTS=gemini-4-hydrogen-high MODULE_DEV_PROVIDER_SPEC=antigravity \
+  run_expect_status 0 env $cfgbase CROSS_HARNESS_ANTIGRAVITY_MODEL_REQUIREMENTS=gemini-4-hydrogen-high CROSS_HARNESS_PROVIDER_SPEC=antigravity \
     ORCA_WORKER_GUARD_DIR="$guard_dir" \
     "$ROOT/create-workers.sh" --profile requirements --roles designer --dry-run
   assert_contains "$LAST_OUTPUT" "RESOLUTION role=antigravity:designer" "designer alias follows the spec provider"
   # an alias that IS explicitly configured still participates
-  run_expect_status 2 env $cfgbase MODULE_DEV_CLAUDE_MODEL_REQUIREMENTS=l-req MODULE_DEV_PROVIDER_SPEC=antigravity \
-    MODULE_DEV_PROVIDER_REQUIREMENTS=claude MODULE_DEV_PROVIDER_DESIGN_REVIEWER=claude ORCA_WORKER_GUARD_DIR="$guard_dir" \
+  run_expect_status 2 env $cfgbase CROSS_HARNESS_CLAUDE_MODEL_REQUIREMENTS=l-req CROSS_HARNESS_PROVIDER_SPEC=antigravity \
+    CROSS_HARNESS_PROVIDER_REQUIREMENTS=claude CROSS_HARNESS_PROVIDER_DESIGN_REVIEWER=claude ORCA_WORKER_GUARD_DIR="$guard_dir" \
     "$ROOT/create-workers.sh" --profile requirements --roles design-reviewer --dry-run
   assert_contains "$LAST_OUTPUT" "requirements (claude) and design-reviewer (claude)" "explicitly configured alias is still checked"
 
   # antigravity family follows the model id (agy also serves Claude models)
-  run_expect_status 2 env $cfgbase MODULE_DEV_PROVIDER_IMPLEMENTER=antigravity MODULE_DEV_ANTIGRAVITY_MODEL_STANDARD=claude-opus-5-5-high \
+  run_expect_status 2 env $cfgbase CROSS_HARNESS_PROVIDER_IMPLEMENTER=antigravity CROSS_HARNESS_ANTIGRAVITY_MODEL_STANDARD=claude-opus-5-5-high \
     ORCA_WORKER_GUARD_DIR="$guard_dir" "$ROOT/create-workers.sh" --profile standard --roles both --dry-run
   assert_contains "$LAST_OUTPUT" "same model family 'anthropic'" "antigravity serving a Claude model counts as Anthropic"
-  run_expect_status 0 env $cfgbase MODULE_DEV_PROVIDER_IMPLEMENTER=antigravity MODULE_DEV_ANTIGRAVITY_MODEL_STANDARD=claude-opus-5-5-high \
-    MODULE_DEV_FAMILY_ANTIGRAVITY=google ORCA_WORKER_GUARD_DIR="$guard_dir" \
+  run_expect_status 0 env $cfgbase CROSS_HARNESS_PROVIDER_IMPLEMENTER=antigravity CROSS_HARNESS_ANTIGRAVITY_MODEL_STANDARD=claude-opus-5-5-high \
+    CROSS_HARNESS_FAMILY_ANTIGRAVITY=google ORCA_WORKER_GUARD_DIR="$guard_dir" \
     "$ROOT/create-workers.sh" --profile standard --roles both --dry-run
-  assert_contains "$LAST_OUTPUT" "family=google" "MODULE_DEV_FAMILY_<PROVIDER> overrides the plugin family"
-  run_expect_status 0 env $cfgbase MODULE_DEV_PROVIDER_IMPLEMENTER=antigravity ORCA_WORKER_GUARD_DIR="$guard_dir" \
+  assert_contains "$LAST_OUTPUT" "family=google" "CROSS_HARNESS_FAMILY_<PROVIDER> overrides the plugin family"
+  run_expect_status 0 env $cfgbase CROSS_HARNESS_PROVIDER_IMPLEMENTER=antigravity ORCA_WORKER_GUARD_DIR="$guard_dir" \
     "$ROOT/create-workers.sh" --profile standard --roles both --dry-run
   assert_not_contains "$LAST_OUTPUT" "same model family" "antigravity implementer + claude reviewer is cross-family"
 
@@ -2637,27 +2637,27 @@ test_worker_provider_configuration() {
   run_expect_status 2 env $cfgbase ORCA_WORKER_GUARD_DIR="$guard_dir" \
     "$ROOT/create-workers.sh" --profile standard --roles implementer --provider implementer=nope --dry-run
   assert_contains "$LAST_OUTPUT" "unknown provider 'nope'" "unknown provider is rejected"
-  run_expect_status 2 env MODULE_DEV_CODEX_MODEL_STANDARD=c-std MODULE_DEV_CLAUDE_MODEL_STANDARD=l-std ORCA_WORKER_GUARD_DIR="$guard_dir" \
+  run_expect_status 2 env CROSS_HARNESS_CODEX_MODEL_STANDARD=c-std CROSS_HARNESS_CLAUDE_MODEL_STANDARD=l-std ORCA_WORKER_GUARD_DIR="$guard_dir" \
     "$ROOT/create-workers.sh" --profile standard --roles implementer --provider implementer=antigravity --dry-run
   assert_contains "$LAST_OUTPUT" "no Antigravity model resolved" "provider without model mapping fails early"
-  assert_contains "$LAST_OUTPUT" "MODULE_DEV_ANTIGRAVITY_MODEL_STANDARD" "error names the exact config key to fill"
-  printf 'MODULE_DEV_PROVIDER_BOGUS=claude\n' >"$TMP/bad-provider-key.env"
-  run_expect_status 2 env MODULE_DEV_CONFIG="$TMP/bad-provider-key.env" "$ROOT/create-workers.sh" --profile standard --roles both --dry-run
+  assert_contains "$LAST_OUTPUT" "CROSS_HARNESS_ANTIGRAVITY_MODEL_STANDARD" "error names the exact config key to fill"
+  printf 'CROSS_HARNESS_PROVIDER_BOGUS=claude\n' >"$TMP/bad-provider-key.env"
+  run_expect_status 2 env CROSS_HARNESS_CONFIG="$TMP/bad-provider-key.env" "$ROOT/create-workers.sh" --profile standard --roles both --dry-run
   assert_contains "$LAST_OUTPUT" "unsupported config key" "only real roles are accepted as provider keys"
-  printf 'MODULE_DEV_PROVIDER_IMPLEMENTER=antigravity\nMODULE_DEV_ANTIGRAVITY_MODEL_STANDARD=gemini-4-hydrogen-high\nMODULE_DEV_FAMILY_ANTIGRAVITY=google\n' >"$TMP/good-provider-key.env"
-  run_expect_status 0 env MODULE_DEV_CONFIG="$TMP/good-provider-key.env" MODULE_DEV_CLAUDE_MODEL_STANDARD=l-std ORCA_WORKER_GUARD_DIR="$guard_dir" \
+  printf 'CROSS_HARNESS_PROVIDER_IMPLEMENTER=antigravity\nCROSS_HARNESS_ANTIGRAVITY_MODEL_STANDARD=gemini-4-hydrogen-high\nCROSS_HARNESS_FAMILY_ANTIGRAVITY=google\n' >"$TMP/good-provider-key.env"
+  run_expect_status 0 env CROSS_HARNESS_CONFIG="$TMP/good-provider-key.env" CROSS_HARNESS_CLAUDE_MODEL_STANDARD=l-std ORCA_WORKER_GUARD_DIR="$guard_dir" \
     "$ROOT/create-workers.sh" --profile standard --roles implementer --dry-run
   assert_contains "$LAST_OUTPUT" "provider-source=config:$TMP/good-provider-key.env" "provider key is read from a config file"
 
   # 7. Claude can be configured as implementer with a commit-capable but push-less toolset
-  run_expect_status 0 env $cfgbase MODULE_DEV_PROVIDER_IMPLEMENTER=claude MODULE_DEV_PROVIDER_REVIEWER=codex ORCA_WORKER_GUARD_DIR="$guard_dir" \
+  run_expect_status 0 env $cfgbase CROSS_HARNESS_PROVIDER_IMPLEMENTER=claude CROSS_HARNESS_PROVIDER_REVIEWER=codex ORCA_WORKER_GUARD_DIR="$guard_dir" \
     "$ROOT/create-workers.sh" --profile standard --roles both --dry-run
   assert_contains "$LAST_OUTPUT" "Bash(git commit:*)" "claude implementer may commit locally"
   assert_not_contains "$LAST_OUTPUT" "Bash(git push" "claude implementer can never push"
   assert_contains "$LAST_OUTPUT" '"title": "Claude - Implementation Worker"' "claude implementer title"
   assert_contains "$LAST_OUTPUT" '"title": "Codex - Review Worker"' "codex reviewer title"
 
-  # 8. open-ended: a user plugin dropped into MODULE_DEV_PROVIDER_DIR works without touching the skill
+  # 8. open-ended: a user plugin dropped into CROSS_HARNESS_PROVIDER_DIR works without touching the skill
   local plugin_dir="$TMP/user-providers"
   mkdir -p "$plugin_dir"
   cat >"$plugin_dir/echoer.sh" <<'PLUGIN'
@@ -2665,17 +2665,17 @@ provider_echoer_display() { printf 'Echoer'; }
 provider_echoer_family() { printf 'echo-family'; }
 provider_echoer_build_command() { printf 'echoer --role %s --model %s --effort %s' "$1" "$2" "$3"; }
 PLUGIN
-  run_expect_status 0 env MODULE_DEV_PROVIDER_DIR="$plugin_dir" MODULE_DEV_ECHOER_MODEL_STANDARD=e-1 \
-    MODULE_DEV_CLAUDE_MODEL_STANDARD=l-std ORCA_WORKER_GUARD_DIR="$guard_dir" \
+  run_expect_status 0 env CROSS_HARNESS_PROVIDER_DIR="$plugin_dir" CROSS_HARNESS_ECHOER_MODEL_STANDARD=e-1 \
+    CROSS_HARNESS_CLAUDE_MODEL_STANDARD=l-std ORCA_WORKER_GUARD_DIR="$guard_dir" \
     "$ROOT/create-workers.sh" --profile standard --roles implementer --provider implementer=echoer --dry-run
   assert_contains "$LAST_OUTPUT" '"command": "echoer --role implementer --model e-1 --effort high"' "plugin builds the launch command"
   assert_contains "$LAST_OUTPUT" '"family": "echo-family"' "plugin declares its own family"
   assert_contains "$LAST_OUTPUT" '"title": "Echoer - Implementation Worker"' "plugin display name feeds the title"
-  run_expect_status 0 env MODULE_DEV_PROVIDER_DIR="$plugin_dir" ORCA_WORKER_GUARD_DIR="$guard_dir" \
+  run_expect_status 0 env CROSS_HARNESS_PROVIDER_DIR="$plugin_dir" ORCA_WORKER_GUARD_DIR="$guard_dir" \
     "$ROOT/create-workers.sh" --list-providers
   assert_contains "$LAST_OUTPUT" "echoer	family=echo-family" "list-providers discovers user plugins"
   printf 'provider_broken_display() { printf Broken; }\n' >"$plugin_dir/broken.sh"
-  run_expect_status 2 env MODULE_DEV_PROVIDER_DIR="$plugin_dir" MODULE_DEV_BROKEN_MODEL_STANDARD=b-1 ORCA_WORKER_GUARD_DIR="$guard_dir" \
+  run_expect_status 2 env CROSS_HARNESS_PROVIDER_DIR="$plugin_dir" CROSS_HARNESS_BROKEN_MODEL_STANDARD=b-1 ORCA_WORKER_GUARD_DIR="$guard_dir" \
     "$ROOT/create-workers.sh" --profile standard --roles implementer --provider implementer=broken --dry-run
   assert_contains "$LAST_OUTPUT" "does not define provider_broken_family" "plugins must implement the required hooks"
 }
@@ -2690,8 +2690,8 @@ test_antigravity_provider_guards() {
 
   # 1. a real (mock-orca) launch writes policy + settings and installs the global guard hook without clobbering others
   : >"$log_file"
-  run_expect_status 0 env PATH="$TMP/bin:$PATH" MODULE_DEV_AGY_HOOKS_FILE="$hooks_file" \
-    MODULE_DEV_ANTIGRAVITY_MODEL_STANDARD=gemini-4-hydrogen-high MODULE_DEV_PROVIDER_IMPLEMENTER=antigravity \
+  run_expect_status 0 env PATH="$TMP/bin:$PATH" CROSS_HARNESS_AGY_HOOKS_FILE="$hooks_file" \
+    CROSS_HARNESS_ANTIGRAVITY_MODEL_STANDARD=gemini-4-hydrogen-high CROSS_HARNESS_PROVIDER_IMPLEMENTER=antigravity \
     ORCA_WORKER_GUARD_DIR="$guard_dir" MOCK_ORCA_LOG="$log_file" \
     MOCK_TERMINAL_WAIT_JSON='{"ok":true,"result":{"wait":{"satisfied":true,"blockedReason":null}}}' \
     "$ROOT/create-workers.sh" --profile standard --roles implementer --worktree "path:$wt_dir" --skip-preflight
@@ -2710,16 +2710,16 @@ test_antigravity_provider_guards() {
   assert_contains "$(cat "$hooks_file")" "agy-pre-tool-guard.sh" "pre-tool adapter wired"
   local hooks_before hooks_after
   hooks_before="$(python3 -c 'import os,sys; s=os.stat(sys.argv[1]); print(s.st_ino, s.st_mtime_ns)' "$hooks_file")"
-  run_expect_status 0 env PATH="$TMP/bin:$PATH" MODULE_DEV_AGY_HOOKS_FILE="$hooks_file" \
-    MODULE_DEV_ANTIGRAVITY_MODEL_STANDARD=gemini-4-hydrogen-high MODULE_DEV_PROVIDER_IMPLEMENTER=antigravity \
+  run_expect_status 0 env PATH="$TMP/bin:$PATH" CROSS_HARNESS_AGY_HOOKS_FILE="$hooks_file" \
+    CROSS_HARNESS_ANTIGRAVITY_MODEL_STANDARD=gemini-4-hydrogen-high CROSS_HARNESS_PROVIDER_IMPLEMENTER=antigravity \
     ORCA_WORKER_GUARD_DIR="$guard_dir" MOCK_ORCA_LOG="$log_file" \
     MOCK_TERMINAL_WAIT_JSON='{"ok":true,"result":{"wait":{"satisfied":true,"blockedReason":null}}}' \
     "$ROOT/create-workers.sh" --profile standard --roles implementer --worktree "path:$wt_dir" --skip-preflight
   hooks_after="$(python3 -c 'import os,sys; s=os.stat(sys.argv[1]); print(s.st_ino, s.st_mtime_ns)' "$hooks_file")"
   [[ "$hooks_before" == "$hooks_after" ]] || fail "guard hook install is not idempotent"
   printf 'not json' >"$TMP/agy-hooks/bad.json"
-  run_expect_status 1 env PATH="$TMP/bin:$PATH" MODULE_DEV_AGY_HOOKS_FILE="$TMP/agy-hooks/bad.json" \
-    MODULE_DEV_ANTIGRAVITY_MODEL_STANDARD=gemini-4-hydrogen-high MODULE_DEV_PROVIDER_IMPLEMENTER=antigravity \
+  run_expect_status 1 env PATH="$TMP/bin:$PATH" CROSS_HARNESS_AGY_HOOKS_FILE="$TMP/agy-hooks/bad.json" \
+    CROSS_HARNESS_ANTIGRAVITY_MODEL_STANDARD=gemini-4-hydrogen-high CROSS_HARNESS_PROVIDER_IMPLEMENTER=antigravity \
     ORCA_WORKER_GUARD_DIR="$guard_dir" MOCK_ORCA_LOG="$log_file" \
     "$ROOT/create-workers.sh" --profile standard --roles implementer --worktree "path:$wt_dir" --skip-preflight
   assert_contains "$LAST_OUTPUT" "refusing to overwrite" "unparseable hooks.json is never overwritten"
@@ -2728,7 +2728,7 @@ test_antigravity_provider_guards() {
   pre_guard() {
     local role_policy="$1" payload="$2"
     shift 2
-    printf '%s' "$payload" | env "$@" ORCA_MODULE_DEV_WORKER=1 ORCA_AGY_POLICY_FILE="$role_policy" bash "$ROOT/agy-pre-tool-guard.sh"
+    printf '%s' "$payload" | env "$@" ORCA_CROSS_HARNESS_WORKER=1 ORCA_AGY_POLICY_FILE="$role_policy" bash "$ROOT/agy-pre-tool-guard.sh"
   }
   run_expect_status 0 pre_guard "$policy" '{"toolCall":{"name":"run_command","args":{"CommandLine":"git status && cd x && mvn -q test"}}}' A=1
   assert_contains "$LAST_OUTPUT" '"decision": "auto_approve"' "allowlisted chain is auto-approved (no prompt blocks the worker)"
@@ -2748,8 +2748,8 @@ test_antigravity_provider_guards() {
   assert_contains "$LAST_OUTPUT" '"decision": "allow"' "read tools are untouched"
 
   # diagnosis is read-only
-  run_expect_status 0 env PATH="$TMP/bin:$PATH" MODULE_DEV_AGY_HOOKS_FILE="$hooks_file" \
-    MODULE_DEV_ANTIGRAVITY_MODEL_DIAGNOSIS=gemini-4-hydrogen-high MODULE_DEV_PROVIDER_DIAGNOSIS=antigravity \
+  run_expect_status 0 env PATH="$TMP/bin:$PATH" CROSS_HARNESS_AGY_HOOKS_FILE="$hooks_file" \
+    CROSS_HARNESS_ANTIGRAVITY_MODEL_DIAGNOSIS=gemini-4-hydrogen-high CROSS_HARNESS_PROVIDER_DIAGNOSIS=antigravity \
     ORCA_WORKER_GUARD_DIR="$guard_dir" MOCK_ORCA_LOG="$log_file" \
     MOCK_TERMINAL_WAIT_JSON='{"ok":true,"result":{"wait":{"satisfied":true,"blockedReason":null}}}' \
     "$ROOT/create-workers.sh" --profile diagnosis --roles diagnosis --worktree "path:$wt_dir" --skip-preflight
@@ -2802,21 +2802,21 @@ test_antigravity_provider_guards() {
   assert_contains "$LAST_OUTPUT" "ORCA_WORKER_NO_COMMIT=1" "--no-commit blocks git add in same-worktree concurrent mode"
   run_expect_status 0 pre_guard "$policy" '{"toolCall":{"name":"run_command","args":{"CommandLine":"git commit -m \"中文\""}}}' ORCA_WORKER_NO_COMMIT=1
   assert_contains "$LAST_OUTPUT" "ORCA_WORKER_NO_COMMIT=1" "--no-commit blocks git commit in same-worktree concurrent mode"
-  run_expect_status 0 env MODULE_DEV_ANTIGRAVITY_MODEL_STANDARD=gemini-4-hydrogen-high MODULE_DEV_CLAUDE_MODEL_STANDARD=l-std \
-    MODULE_DEV_PROVIDER_IMPLEMENTER=antigravity ORCA_WORKER_GUARD_DIR="$guard_dir" \
+  run_expect_status 0 env CROSS_HARNESS_ANTIGRAVITY_MODEL_STANDARD=gemini-4-hydrogen-high CROSS_HARNESS_CLAUDE_MODEL_STANDARD=l-std \
+    CROSS_HARNESS_PROVIDER_IMPLEMENTER=antigravity ORCA_WORKER_GUARD_DIR="$guard_dir" \
     "$ROOT/create-workers.sh" --profile standard --roles implementer --no-commit --dry-run
   assert_contains "$LAST_OUTPUT" "ORCA_WORKER_NO_COMMIT=1" "create-workers --no-commit wires ORCA_WORKER_NO_COMMIT=1 for antigravity"
-  run_expect_status 0 env MODULE_DEV_CLAUDE_MODEL_STANDARD=l-std MODULE_DEV_CODEX_MODEL_STANDARD=c-std \
-    MODULE_DEV_PROVIDER_IMPLEMENTER=claude MODULE_DEV_PROVIDER_REVIEWER=codex ORCA_WORKER_GUARD_DIR="$guard_dir" \
+  run_expect_status 0 env CROSS_HARNESS_CLAUDE_MODEL_STANDARD=l-std CROSS_HARNESS_CODEX_MODEL_STANDARD=c-std \
+    CROSS_HARNESS_PROVIDER_IMPLEMENTER=claude CROSS_HARNESS_PROVIDER_REVIEWER=codex ORCA_WORKER_GUARD_DIR="$guard_dir" \
     "$ROOT/create-workers.sh" --profile standard --roles implementer --no-commit --dry-run
   assert_not_contains "$LAST_OUTPUT" "Bash(git add:*)" "create-workers --no-commit strips git add from Claude implementer"
   assert_not_contains "$LAST_OUTPUT" "Bash(git commit:*)" "create-workers --no-commit strips git commit from Claude implementer"
 
   # human agy sessions are never affected
-  run_expect_status 0 env -u ORCA_MODULE_DEV_WORKER bash -c 'printf "%s" "$1" | bash "$2"' _ \
+  run_expect_status 0 env -u ORCA_CROSS_HARNESS_WORKER bash -c 'printf "%s" "$1" | bash "$2"' _ \
     '{"toolCall":{"name":"run_command","args":{"CommandLine":"git push"}}}' "$ROOT/agy-pre-tool-guard.sh"
   assert_contains "$LAST_OUTPUT" '"decision":"allow"' "non-worker session passes through the pre-tool guard"
-  run_expect_status 0 env -u ORCA_MODULE_DEV_WORKER bash -c 'printf "%s" "$1" | bash "$2"' _ \
+  run_expect_status 0 env -u ORCA_CROSS_HARNESS_WORKER bash -c 'printf "%s" "$1" | bash "$2"' _ \
     '{"fullyIdle":true}' "$ROOT/agy-stop-hook.sh"
   assert_contains "$LAST_OUTPUT" '"decision":""' "non-worker session may stop"
 
@@ -2830,7 +2830,7 @@ test_antigravity_provider_guards() {
   local payload
   payload="{\"fullyIdle\":true,\"terminationReason\":\"NO_TOOL_CALL\",\"transcriptPath\":\"$transcript\"}"
   stop_hook() {
-    printf '%s' "$1" | env ORCA_MODULE_DEV_WORKER=1 ORCA_WORKER_GUARD_ID=wk_agy ORCA_WORKER_GUARD_DIR="$stop_guard" \
+    printf '%s' "$1" | env ORCA_CROSS_HARNESS_WORKER=1 ORCA_WORKER_GUARD_ID=wk_agy ORCA_WORKER_GUARD_DIR="$stop_guard" \
       MOCK_ORCA_LOG="$log_file" PATH="$TMP/bin:$PATH" bash "$ROOT/agy-stop-hook.sh"
   }
   run_expect_status 0 stop_hook "$payload"
@@ -3039,35 +3039,35 @@ PY
     "uppercase stages normalized to lowercase canonical keys"
 }
 
-test_module_dev_phase1() {
+test_cross_harness_phase1() {
   local phase1_runner="$ROOT/../../../scripts/test-phase1.sh"
   [[ -x "$phase1_runner" ]] || fail "missing executable $phase1_runner"
   run_expect_status 0 "$phase1_runner"
   assert_contains "$LAST_OUTPUT" "SUMMARY: 38 passed, 0 failed" "test-phase1.sh passed all 38 cases"
 }
 
-test_module_dev_phase2() {
+test_cross_harness_phase2() {
   local phase2_runner="$ROOT/../../../scripts/test-phase2.sh"
   [[ -x "$phase2_runner" ]] || fail "missing executable $phase2_runner"
   run_expect_status 0 "$phase2_runner"
   assert_contains "$LAST_OUTPUT" "SUMMARY: 11 passed, 0 failed" "test-phase2.sh passed all 11 cases"
 }
 
-test_module_dev_phase3a() {
+test_cross_harness_phase3a() {
   local phase3a_runner="$ROOT/../../../scripts/test-phase3a.sh"
   [[ -x "$phase3a_runner" ]] || fail "missing executable $phase3a_runner"
   run_expect_status 0 "$phase3a_runner"
   assert_contains "$LAST_OUTPUT" "SUMMARY: 17 passed, 0 failed" "test-phase3a.sh passed all 17 cases"
 }
 
-test_module_dev_phase3b() {
+test_cross_harness_phase3b() {
   local phase3b_runner="$ROOT/../../../scripts/test-phase3b.sh"
   [[ -x "$phase3b_runner" ]] || fail "missing executable $phase3b_runner"
   run_expect_status 0 "$phase3b_runner"
   assert_contains "$LAST_OUTPUT" "SUMMARY: 12 passed, 0 failed" "test-phase3b.sh passed all 12 cases"
 }
 
-test_module_dev_phase3c() {
+test_cross_harness_phase3c() {
   local phase3c_runner="$ROOT/../../../scripts/test-phase3c.sh"
   [[ -x "$phase3c_runner" ]] || fail "missing executable $phase3c_runner"
   run_expect_status 0 "$phase3c_runner"
@@ -3078,9 +3078,9 @@ test_phase2_create_workers_events() {
   local case_root="$TMP/p2-cw"
   local guard_dir="$case_root/guard"
   mkdir -p "$case_root" "$guard_dir"
-  local cfg="MODULE_DEV_CODEX_MODEL_STANDARD=primary-codex-model MODULE_DEV_CLAUDE_MODEL_STANDARD=primary-claude-model MODULE_DEV_CODEX_FALLBACK_MODEL_STANDARD=fallback-codex-model MODULE_DEV_CLAUDE_FALLBACK_MODEL_STANDARD=fallback-claude-model MODULE_DEV_CODEX_ESCALATION_MODEL_STANDARD=primary-codex-model MODULE_DEV_CLAUDE_ESCALATION_MODEL_STANDARD=primary-claude-model MODULE_DEV_CODEX_ESCALATION_EFFORT_STANDARD=xhigh MODULE_DEV_CLAUDE_ESCALATION_EFFORT_STANDARD=max"
+  local cfg="CROSS_HARNESS_CODEX_MODEL_STANDARD=primary-codex-model CROSS_HARNESS_CLAUDE_MODEL_STANDARD=primary-claude-model CROSS_HARNESS_CODEX_FALLBACK_MODEL_STANDARD=fallback-codex-model CROSS_HARNESS_CLAUDE_FALLBACK_MODEL_STANDARD=fallback-claude-model CROSS_HARNESS_CODEX_ESCALATION_MODEL_STANDARD=primary-codex-model CROSS_HARNESS_CLAUDE_ESCALATION_MODEL_STANDARD=primary-claude-model CROSS_HARNESS_CODEX_ESCALATION_EFFORT_STANDARD=xhigh CROSS_HARNESS_CLAUDE_ESCALATION_EFFORT_STANDARD=max"
 
-  # TC-010: without --task-dir / MODULE_DEV_TASK_DIR -> zero events.jsonl
+  # TC-010: without --task-dir / CROSS_HARNESS_TASK_DIR -> zero events.jsonl
   run_expect_status 0 env $cfg ORCA_WORKER_GUARD_DIR="$guard_dir" PATH="$TMP/bin:$PATH" \
     "$ROOT/create-workers.sh" --profile standard --roles both --skip-preflight
   [[ ! -e "$case_root/evidence/events.jsonl" ]] || fail "TC-010 create-workers created events.jsonl without opt-in"
@@ -3093,7 +3093,7 @@ test_phase2_create_workers_events() {
   assert_contains "$LAST_OUTPUT" '"profile": "standard"' "TC-011 dry-run outputs preview JSON"
   [[ ! -e "$dry_task/evidence/events.jsonl" ]] || fail "TC-011 dry-run must not create events.jsonl"
 
-  # TC-012: --task-dir + MODULE_DEV_TASK_DIR emit worker_created, stdout remains valid JSON
+  # TC-012: --task-dir + CROSS_HARNESS_TASK_DIR emit worker_created, stdout remains valid JSON
   local cw_task="$case_root/cw-task"
   mkdir -p "$cw_task"
   printf 'task_id: T_CW_FALLBACK\ncurrent_stage: REVIEW\n' >"$cw_task/task_plan.md"
@@ -3106,7 +3106,7 @@ d = json.loads(open(sys.argv[1], encoding="utf-8").read())
 assert d["ok"] is True and len(d["workers"]) == 2
 PY
 
-  env $cfg MODULE_DEV_TASK_DIR="$cw_task" ORCA_WORKER_GUARD_DIR="$guard_dir" PATH="$TMP/bin:$PATH" \
+  env $cfg CROSS_HARNESS_TASK_DIR="$cw_task" ORCA_WORKER_GUARD_DIR="$guard_dir" PATH="$TMP/bin:$PATH" \
     "$ROOT/create-workers.sh" --profile standard --roles reviewer --skip-preflight \
     >"$case_root/cw2.stdout" 2>"$case_root/cw2.stderr" || fail "TC-012b create-workers exited non-zero"
   python3 - "$case_root/cw2.stdout" "$cw_task/evidence/events.jsonl" <<'PY' || fail "TC-012b events validation failed"
@@ -3135,7 +3135,7 @@ PY
     "$ROOT/create-workers.sh" --profile standard --roles implementer --task-dir "$exc_task" --allow-downgrade --downgrade-reason "quota" --skip-preflight
   run_expect_status 0 env $cfg ORCA_WORKER_GUARD_DIR="$guard_dir" PATH="$TMP/bin:$PATH" \
     "$ROOT/create-workers.sh" --profile standard --roles implementer --task-dir "$exc_task" --escalate --escalation-reason "r2-p1" --skip-preflight
-  run_expect_status 0 env $cfg MODULE_DEV_PROVIDER_IMPLEMENTER=claude ORCA_WORKER_GUARD_DIR="$guard_dir" PATH="$TMP/bin:$PATH" \
+  run_expect_status 0 env $cfg CROSS_HARNESS_PROVIDER_IMPLEMENTER=claude ORCA_WORKER_GUARD_DIR="$guard_dir" PATH="$TMP/bin:$PATH" \
     "$ROOT/create-workers.sh" --profile standard --roles both --task-dir "$exc_task" --allow-same-family --same-family-reason "fallback" --skip-preflight
 
   python3 - "$exc_task/evidence/events.jsonl" <<'PY' || fail "TC-013a exception flags validation failed"
@@ -3264,7 +3264,7 @@ test_phase2_dispatch_watch_and_outcome() {
   local case_root="$TMP/p2-dw"
   mkdir -p "$case_root"
 
-  # TC-016: legacy isolated dir without MODULE_DEV_TASK_DIR
+  # TC-016: legacy isolated dir without CROSS_HARNESS_TASK_DIR
   local leg_dir="$case_root/legacy"
   mkdir -p "$leg_dir"
   cp "$ROOT/dispatch-watch.sh" "$leg_dir/dispatch-watch.sh"
@@ -3508,8 +3508,8 @@ EOF
   rec_text="$(cat "$task_dir/06-过程记录.md")"
   assert_contains "$rec_text" "## 任务基本信息" "TC-019 preserves human section 1"
   assert_contains "$rec_text" "保留人工正文。" "TC-019 preserves human section 2"
-  assert_contains "$rec_text" "<!-- module-dev:auto-events:start -->" "TC-019 adds start marker"
-  assert_contains "$rec_text" "<!-- module-dev:auto-events:end -->" "TC-019 adds end marker"
+  assert_contains "$rec_text" "<!-- cross-harness:auto-events:start -->" "TC-019 adds start marker"
+  assert_contains "$rec_text" "<!-- cross-harness:auto-events:end -->" "TC-019 adds end marker"
   assert_contains "$rec_text" "DOWNGRADE role=codex:implementer reason=quota" "TC-019 renders DOWNGRADE"
   assert_contains "$rec_text" "ESCALATION role=codex:implementer reason=r2-p1" "TC-019 renders ESCALATION"
   assert_contains "$rec_text" "SAME-FAMILY role=codex:implementer family=openai reason=fallback" "TC-019 renders SAME-FAMILY"
@@ -3552,7 +3552,7 @@ EOF
   # TC-021(c): damaged markers -> exit 2 without touching file
   local bad_task="$case_root/bad-task"
   mkdir -p "$bad_task"
-  printf 'keep me\n<!-- module-dev:auto-events:start -->\nbroken\n' >"$bad_task/06-过程记录.md"
+  printf 'keep me\n<!-- cross-harness:auto-events:start -->\nbroken\n' >"$bad_task/06-过程记录.md"
   run_expect_status 2 "$ROOT/render-metrics.sh" render-log --task-dir "$bad_task"
   assert_contains "$(cat "$bad_task/06-过程记录.md")" "broken" "TC-021c damaged file untouched"
 
@@ -3731,7 +3731,7 @@ assert "records" in s1
 assert "--emit-events" in s2 and "events.jsonl" in s2 and "render-metrics.sh render-log" in s2
 
 assert "render-metrics.sh" in s3 and "render-log" in s3 and "metrics" in s3
-assert "--task-dir" in s3 and "MODULE_DEV_TASK_DIR" in s3
+assert "--task-dir" in s3 and "CROSS_HARNESS_TASK_DIR" in s3
 assert "不再手工抄录" in s3
 PY
 }
@@ -3741,15 +3741,15 @@ test_readonly_sandbox_tmp_and_bytecode_injection() {
   mkdir -p "$worktree"
   local cfg="$TMP/ro-sandbox.env"
   cat >"$cfg" <<'EOF'
-MODULE_DEV_CODEX_MODEL_STANDARD=codex-std
-MODULE_DEV_CODEX_EFFORT_STANDARD=medium
-MODULE_DEV_CLAUDE_MODEL_STANDARD=claude-std
-MODULE_DEV_CLAUDE_EFFORT_STANDARD=medium
-MODULE_DEV_ANTIGRAVITY_MODEL_STANDARD=gemini-4-hydrogen-high
+CROSS_HARNESS_CODEX_MODEL_STANDARD=codex-std
+CROSS_HARNESS_CODEX_EFFORT_STANDARD=medium
+CROSS_HARNESS_CLAUDE_MODEL_STANDARD=claude-std
+CROSS_HARNESS_CLAUDE_EFFORT_STANDARD=medium
+CROSS_HARNESS_ANTIGRAVITY_MODEL_STANDARD=gemini-4-hydrogen-high
 EOF
 
   # Codex reviewer gets PYTHONDONTWRITEBYTECODE=1, TMPDIR, writable_roots, and effort=medium
-  run_expect_status 0 env -i PATH="$PATH" HOME="$HOME" ORCA_WORKER_GUARD_DIR="$ORCA_WORKER_GUARD_DIR" MODULE_DEV_CONFIG="$cfg" \
+  run_expect_status 0 env -i PATH="$PATH" HOME="$HOME" ORCA_WORKER_GUARD_DIR="$ORCA_WORKER_GUARD_DIR" CROSS_HARNESS_CONFIG="$cfg" \
     "$ROOT/create-workers.sh" --worktree "$worktree" --profile standard --roles reviewer --provider reviewer=codex --provider implementer=antigravity --dry-run
   assert_contains "$LAST_OUTPUT" "PYTHONDONTWRITEBYTECODE=1" "codex reviewer injects PYTHONDONTWRITEBYTECODE=1"
   assert_contains "$LAST_OUTPUT" "TMPDIR=" "codex reviewer injects isolated TMPDIR"
@@ -3757,7 +3757,7 @@ EOF
   assert_contains "$LAST_OUTPUT" 'model_reasoning_effort=\"medium\"' "codex standard reviewer honours medium effort"
 
   # Codex implementer's own command must NOT inject PYTHONDONTWRITEBYTECODE=1
-  run_expect_status 0 env -i PATH="$PATH" HOME="$HOME" ORCA_WORKER_GUARD_DIR="$ORCA_WORKER_GUARD_DIR" MODULE_DEV_CONFIG="$cfg" \
+  run_expect_status 0 env -i PATH="$PATH" HOME="$HOME" ORCA_WORKER_GUARD_DIR="$ORCA_WORKER_GUARD_DIR" CROSS_HARNESS_CONFIG="$cfg" \
     "$ROOT/create-workers.sh" --worktree "$worktree" --profile standard --roles implementer --provider implementer=codex --provider reviewer=claude --dry-run
   local impl_cmd
   impl_cmd="$(printf '%s\n' "$LAST_OUTPUT" | python3 -c 'import json,sys; s=sys.stdin.read(); d=json.loads(s[s.index("{"):]); print(d.get("codexCommand",""))')"
@@ -3765,7 +3765,7 @@ EOF
   assert_not_contains "$impl_cmd" "writable_roots" "codex implementer command does not inject readonly writable_roots"
 
   # Claude reviewer gets PYTHONDONTWRITEBYTECODE=1, TMPDIR, and PYTHONDONTWRITEBYTECODE pytest allowlist
-  run_expect_status 0 env -i PATH="$PATH" HOME="$HOME" ORCA_WORKER_GUARD_DIR="$ORCA_WORKER_GUARD_DIR" MODULE_DEV_CONFIG="$cfg" \
+  run_expect_status 0 env -i PATH="$PATH" HOME="$HOME" ORCA_WORKER_GUARD_DIR="$ORCA_WORKER_GUARD_DIR" CROSS_HARNESS_CONFIG="$cfg" \
     "$ROOT/create-workers.sh" --worktree "$worktree" --profile standard --roles reviewer --provider reviewer=claude --provider implementer=codex --dry-run
   assert_contains "$LAST_OUTPUT" "PYTHONDONTWRITEBYTECODE=1" "claude reviewer injects PYTHONDONTWRITEBYTECODE=1"
   assert_contains "$LAST_OUTPUT" "TMPDIR=" "claude reviewer injects isolated TMPDIR"
@@ -3773,7 +3773,7 @@ EOF
   assert_contains "$LAST_OUTPUT" "Bash(python3 -m unittest:*)" "claude reviewer allowlists unittest"
 
   # Antigravity reviewer gets PYTHONDONTWRITEBYTECODE=1 and TMPDIR
-  run_expect_status 0 env -i PATH="$PATH" HOME="$HOME" ORCA_WORKER_GUARD_DIR="$ORCA_WORKER_GUARD_DIR" MODULE_DEV_CONFIG="$cfg" \
+  run_expect_status 0 env -i PATH="$PATH" HOME="$HOME" ORCA_WORKER_GUARD_DIR="$ORCA_WORKER_GUARD_DIR" CROSS_HARNESS_CONFIG="$cfg" \
     "$ROOT/create-workers.sh" --worktree "$worktree" --profile standard --roles reviewer --provider reviewer=antigravity --provider implementer=codex --dry-run
   assert_contains "$LAST_OUTPUT" "PYTHONDONTWRITEBYTECODE=1" "antigravity reviewer injects PYTHONDONTWRITEBYTECODE=1"
   assert_contains "$LAST_OUTPUT" "TMPDIR=" "antigravity reviewer injects isolated TMPDIR"
@@ -3784,30 +3784,30 @@ test_validator_role_and_stage_support() {
   mkdir -p "$worktree"
   local cfg="$TMP/validator.env"
   cat >"$cfg" <<'EOF'
-MODULE_DEV_PROVIDER_VALIDATOR=antigravity
-MODULE_DEV_ANTIGRAVITY_MODEL_STANDARD=gemini-4-hydrogen-high
-MODULE_DEV_CLAUDE_MODEL_STANDARD=claude-std
-MODULE_DEV_CODEX_MODEL_STANDARD=codex-std
+CROSS_HARNESS_PROVIDER_VALIDATOR=antigravity
+CROSS_HARNESS_ANTIGRAVITY_MODEL_STANDARD=gemini-4-hydrogen-high
+CROSS_HARNESS_CLAUDE_MODEL_STANDARD=claude-std
+CROSS_HARNESS_CODEX_MODEL_STANDARD=codex-std
 EOF
 
   # 1. Config-selected validator on antigravity (even if implementer is also antigravity, black-box validator is allowed)
-  run_expect_status 0 env -i PATH="$PATH" HOME="$HOME" ORCA_WORKER_GUARD_DIR="$ORCA_WORKER_GUARD_DIR" MODULE_DEV_CONFIG="$cfg" \
+  run_expect_status 0 env -i PATH="$PATH" HOME="$HOME" ORCA_WORKER_GUARD_DIR="$ORCA_WORKER_GUARD_DIR" CROSS_HARNESS_CONFIG="$cfg" \
     "$ROOT/create-workers.sh" --worktree "$worktree" --profile standard --roles validator --dry-run
   assert_contains "$LAST_OUTPUT" '"role": "validator"' "validator worker slot created"
-  assert_contains "$LAST_OUTPUT" '"provider": "antigravity"' "validator honours MODULE_DEV_PROVIDER_VALIDATOR"
+  assert_contains "$LAST_OUTPUT" '"provider": "antigravity"' "validator honours CROSS_HARNESS_PROVIDER_VALIDATOR"
   assert_contains "$LAST_OUTPUT" "Validation Worker" "validator terminal title uses Validation Worker"
   assert_contains "$LAST_OUTPUT" "PYTHONDONTWRITEBYTECODE=1" "validator gets clean bytecode env"
   assert_contains "$LAST_OUTPUT" "TMPDIR=" "validator gets isolated TMPDIR"
 
   # 2. Claude validator includes curl, orca browser, and orca computer allowlist entries
-  run_expect_status 0 env -i PATH="$PATH" HOME="$HOME" ORCA_WORKER_GUARD_DIR="$ORCA_WORKER_GUARD_DIR" MODULE_DEV_CONFIG="$cfg" \
+  run_expect_status 0 env -i PATH="$PATH" HOME="$HOME" ORCA_WORKER_GUARD_DIR="$ORCA_WORKER_GUARD_DIR" CROSS_HARNESS_CONFIG="$cfg" \
     "$ROOT/create-workers.sh" --worktree "$worktree" --profile standard --roles validator --provider validator=claude --dry-run
   assert_contains "$LAST_OUTPUT" "Bash(curl:*)" "claude validator allowlists curl"
   assert_contains "$LAST_OUTPUT" "Bash(orca browser:*)" "claude validator allowlists orca browser"
   assert_contains "$LAST_OUTPUT" "Bash(orca computer:*)" "claude validator allowlists orca computer"
 
   # 3. Codex validator injects writable_roots for isolated TMPDIR
-  run_expect_status 0 env -i PATH="$PATH" HOME="$HOME" ORCA_WORKER_GUARD_DIR="$ORCA_WORKER_GUARD_DIR" MODULE_DEV_CONFIG="$cfg" \
+  run_expect_status 0 env -i PATH="$PATH" HOME="$HOME" ORCA_WORKER_GUARD_DIR="$ORCA_WORKER_GUARD_DIR" CROSS_HARNESS_CONFIG="$cfg" \
     "$ROOT/create-workers.sh" --worktree "$worktree" --profile standard --roles validator --provider validator=codex --dry-run
   assert_contains "$LAST_OUTPUT" "sandbox_workspace_write.writable_roots=" "codex validator whitelists isolated TMPDIR"
 
@@ -3829,21 +3829,21 @@ EOF
 }
 
 test_pluggable_runner_and_orca_external_plugin() {
-  # 1. Run standalone module-dev runner test suite (zero Orca dep)
+  # 1. Run standalone cross-harness runner test suite (zero Orca dep)
   run_expect_status 0 bash "$ROOT/../../../scripts/test-runner.sh"
   assert_contains "$LAST_OUTPUT" "SUMMARY: 6 passed, 0 failed" "test-runner.sh 6/6 passed"
 
-  # 2. Verify cross-harness-orca/scripts/runners/orca.sh plugs into module-dev/scripts/runner.sh externally
+  # 2. Verify cross-harness-orca/scripts/runners/orca.sh plugs into cross-harness/scripts/runner.sh externally
   local repo="$TMP/orca-runner-repo"
   mkdir -p "$repo"
   git -C "$repo" init -q
   local spec="$TMP/orca-runner-spec.md"
   printf '# Orca Bridge Spec\n' >"$spec"
-  run_expect_status 0 env MODULE_DEV_RUNNER_DIR="$ROOT/runners" \
+  run_expect_status 0 env CROSS_HARNESS_RUNNER_DIR="$ROOT/runners" \
     "$ROOT/../../../scripts/runner.sh" --repo "$repo" --list-runners --json
-  assert_contains "$LAST_OUTPUT" '"name": "orca"' "runner.sh discovers external orca plugin via MODULE_DEV_RUNNER_DIR"
+  assert_contains "$LAST_OUTPUT" '"name": "orca"' "runner.sh discovers external orca plugin via CROSS_HARNESS_RUNNER_DIR"
 
-  run_expect_status 0 env MODULE_DEV_RUNNER_DIR="$ROOT/runners" \
+  run_expect_status 0 env CROSS_HARNESS_RUNNER_DIR="$ROOT/runners" \
     "$ROOT/../../../scripts/runner.sh" --repo "$repo" --runner orca --json dispatch \
     --role validator --spec-file "$spec" --task-id T888 --dry-run
   assert_contains "$LAST_OUTPUT" '"mode": "orca-bridge"' "orca external runner dry-run returns bridge commands"
@@ -3907,17 +3907,17 @@ run_test test_worker_provider_configuration
 run_test test_antigravity_provider_guards
 run_test test_antigravity_tui_markers
 run_test test_create_task_v2_metadata_and_rawspec
-run_test test_module_dev_phase1
-run_test test_module_dev_phase2
+run_test test_cross_harness_phase1
+run_test test_cross_harness_phase2
 run_test test_phase2_create_workers_events
 run_test test_phase2_dispatch_task_events
 run_test test_phase2_dispatch_watch_and_outcome
 run_test test_phase2_render_log
 run_test test_phase2_metrics
 run_test test_phase2_docs_sync
-run_test test_module_dev_phase3a
-run_test test_module_dev_phase3b
-run_test test_module_dev_phase3c
+run_test test_cross_harness_phase3a
+run_test test_cross_harness_phase3b
+run_test test_cross_harness_phase3c
 run_test test_readonly_sandbox_tmp_and_bytecode_injection
 run_test test_validator_role_and_stage_support
 run_test test_pluggable_runner_and_orca_external_plugin

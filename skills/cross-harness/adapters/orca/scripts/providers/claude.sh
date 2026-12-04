@@ -19,7 +19,7 @@ _claude_diagnosis_allowed_tools() {
 }
 
 # Implementer = reviewer toolset + local commit + common build runners. Git
-# fetch/pull/merge/rebase/push/checkout stay absent (module-dev Core #6).
+# fetch/pull/merge/rebase/push/checkout stay absent (cross-harness Core #6).
 _claude_implementer_allowed_tools() {
   local extra="Bash(git restore:*),Bash(git stash list:*),Bash(./mvnw:*),Bash(./gradlew:*),Bash(gradle:*),Bash(npm run:*),Bash(pnpm:*),Bash(npx tsc:*),Bash(go test:*),Bash(cargo test:*),Bash(python3:*),Bash(.venv/bin/python:*),Bash(mkdir:*),Bash(cp:*),Bash(mv:*)"
   if [[ "${no_commit:-0}" != "1" ]]; then
@@ -65,29 +65,29 @@ provider_claude_valid_effort() {
 
 provider_claude_model_recognized() {
   local model="$1" list_command probe_command output rc
-  list_command="${MODULE_DEV_CLAUDE_MODEL_LIST_CMD:-}"
+  list_command="${CROSS_HARNESS_CLAUDE_MODEL_LIST_CMD:-}"
   if [[ -n "$list_command" ]]; then
     set +e
     output="$(run_preflight_command "$list_command" 2>/dev/null)"
     rc=$?
     set -e
     if [[ "$rc" -ne 0 ]]; then
-      preflight_unavailable "$model" "MODULE_DEV_CLAUDE_MODEL_LIST_CMD"
+      preflight_unavailable "$model" "CROSS_HARNESS_CLAUDE_MODEL_LIST_CMD"
       return 0
     fi
     printf '%s\n' "$output" | grep -Fxq "$model" || model_not_recognized "$model"
     return 0
   fi
-  probe_command="${MODULE_DEV_CLAUDE_MODEL_PROBE_CMD:-}"
+  probe_command="${CROSS_HARNESS_CLAUDE_MODEL_PROBE_CMD:-}"
   if [[ -z "$probe_command" ]]; then
-    preflight_unavailable "$model" "MODULE_DEV_CLAUDE_MODEL_LIST_CMD/MODULE_DEV_CLAUDE_MODEL_PROBE_CMD"
+    preflight_unavailable "$model" "CROSS_HARNESS_CLAUDE_MODEL_LIST_CMD/CROSS_HARNESS_CLAUDE_MODEL_PROBE_CMD"
     return 0
   fi
   set +e
-  run_preflight_command "$probe_command" module-dev-model-probe "$model" >/dev/null 2>&1
+  run_preflight_command "$probe_command" cross-harness-model-probe "$model" >/dev/null 2>&1
   rc=$?
   set -e
-  [[ "$rc" -eq 0 ]] || preflight_unavailable "$model" "MODULE_DEV_CLAUDE_MODEL_PROBE_CMD"
+  [[ "$rc" -eq 0 ]] || preflight_unavailable "$model" "CROSS_HARNESS_CLAUDE_MODEL_PROBE_CMD"
 }
 
 _claude_settings_file() {
@@ -115,11 +115,11 @@ provider_claude_build_command() {
   if [[ -z "$override_cmd" ]]; then
     # Model-specific launch behavior stays with the configured CLI/model; the
     # launcher does not infer behavior from model names.
-    command="env ORCA_MODULE_DEV_WORKER=1 ORCA_WORKER_GUARD_ID=$(shell_quote "$guard_id") ORCA_WORKER_PROVIDER=claude"
+    command="env ORCA_CROSS_HARNESS_WORKER=1 ORCA_WORKER_GUARD_ID=$(shell_quote "$guard_id") ORCA_WORKER_PROVIDER=claude"
     if [[ -n "$worker_tmp_dir" ]]; then
       command+=" PYTHONDONTWRITEBYTECODE=1 TMPDIR=$(shell_quote "$worker_tmp_dir")"
     fi
-    [[ -n "${MODULE_DEV_CLAUDE_CONTEXT_WINDOW:-}" ]] && command+=" CLAUDE_CODE_AUTO_COMPACT_WINDOW=$(shell_quote "${MODULE_DEV_CLAUDE_CONTEXT_WINDOW}")"
+    [[ -n "${CROSS_HARNESS_CLAUDE_CONTEXT_WINDOW:-}" ]] && command+=" CLAUDE_CODE_AUTO_COMPACT_WINDOW=$(shell_quote "${CROSS_HARNESS_CLAUDE_CONTEXT_WINDOW}")"
     command+=" claude"
     [[ -n "$model" ]] && command+=" --model $(shell_quote "$model")"
     command+=" --effort $(shell_quote "$effort")"
@@ -152,7 +152,7 @@ PY
     fi
   else
     local env_vars=(
-      "ORCA_MODULE_DEV_WORKER=1"
+      "ORCA_CROSS_HARNESS_WORKER=1"
       "ORCA_WORKER_GUARD_ID=$(shell_quote "$guard_id")"
       "ORCA_WORKER_PROVIDER=claude"
     )

@@ -3,7 +3,7 @@
 本节点专注**白盒代码质量、设计原则与隐蔽逻辑/安全/并发暗雷**；**本阶段严禁跑 Playwright 或真浏览器实测**，黑盒页面交互、联调与截图视觉验收统一交由下游独立实测节点（`--roles validator`，见 `references/validator-worker.md`）。派发前补齐所有方括号占位字段。
 
 ```text
-角色：module-dev 任务 [TASK_ID]、步骤 [CURRENT_STEP] 的独立评审 worker。
+角色：cross-harness 任务 [TASK_ID]、步骤 [CURRENT_STEP] 的独立评审 worker。
 
 评审对象：
 - 对应的实现任务：[IMPLEMENTATION_TASK_ID]

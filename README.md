@@ -2,6 +2,9 @@
 
 > **Agent = Model + Harness** — 面向多模型家族的 AI 研发驾驭工程（Harness Engineering）微内核框架：跨模型互审、机械门禁、白盒/黑盒双独立验收、四维全热插拔（Provider × Gate × Tracker × Runner），零厂商锁定。
 
+[![CI](https://github.com/wenjialu494-lgtm/cross-harness/actions/workflows/ci.yml/badge.svg)](https://github.com/wenjialu494-lgtm/cross-harness/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+
 [English README](./README.en.md) · [可复现 Python A/B 实测基准](./benchmarks/python-expense-ab/README.md) · [设计原则 Skill](./skills/software-design-principles/SKILL.md)
 
 <p align="center">  
@@ -12,7 +15,7 @@
 
 ## 为什么做 Cross-Harness？
 
-市面上大多数 AI 编程 Skill 停留在“写几百行提示词希望模型自觉遵守”。一旦遇到涉资金、并发、权限隔离或复杂状态机的真实生产任务，单一模型经常写&#x51FA;**“全部自测通过、但线上藏着致命暗雷”**&#x7684;代码。
+市面上大多数 AI 编程 Skill 停留在“写几百行提示词希望模型自觉遵守”。一旦遇到涉资金、并发、权限隔离或复杂状态机的真实生产任务，单一模型经常写出**“全部自测通过、但线上藏着致命暗雷”**的代码。
 
 **Cross-Harness** 把 AI 研发从“提示词自觉”升级为**确定性软件工程护栏**：
 
@@ -23,7 +26,7 @@
   - **Validator（黑盒）**：严禁阅读设计与源码，**唯一负责**按冻结用例表执行真浏览器 Playwright + 截图视觉巡检（原生桌面/系统弹窗按需调用 Computer Use）。
 - **四维热插拔微内核（零外部强制依赖）**：
   - **Runner 编排后端**：同时支持**零依赖轻量后端**（`headless` 原生 CLI + `git worktree`、`subagent` 宿主原生子 Agent）与**可视化多 Agent 控制面板适配器**（`orca`、`t3code`），并支持任意自定义 `.sh` 插件扩展；
-  - **Provider 模型/CLI**：内置 `codex`、`claude`、`antigravity`，支持 `~/.module-dev/providers/*.sh` 自定义扩展；
+  - **Provider 模型/CLI**：内置 `codex`、`claude`、`antigravity`，支持 `~/.cross-harness/providers/*.sh` 自定义扩展；
   - **Gate 机械门禁**：内建 `G4/G6/G7/G8/G9` 核心门禁 + 可插拔 `python-pytest` / `secret-scan` / `template-render` / `url-contract` / `ddl-crud`，0 Token 阻断；
   - **Tracker 任务看板**：内置 `local`（纯本地并发安全 JSON）、`github`（GitHub Issues CLI）与 `mcp-dashboard`。
 - **成本克制与反过度设计**：按 `L/I` 二维风险自动分档（`LIGHT` / `STANDARD 甜点区` / `I3·FULL`），并内置 `software-design-principles` 防止 AI 越写越套壳。
@@ -38,7 +41,7 @@
 | 指标               | 对照组 A（无 Harness 裸跑）       | 实验组 B（Cross-Harness 完整闭环）   | 实测结论                                      |
 | ---------------- | ------------------------- | --------------------------- | ----------------------------------------- |
 | **15 项需求基线盲测**   | `15 / 15`                 | `15 / 15`                   | 需求清晰时主流程打平                                |
-| **6 项深水区生产对抗探针** | **`4 / 6`（逃逸 2 个高危 Bug）** | **`6 / 6`（0 逃逸）**           | *A 逃逸空串幂等键撞单 + 负数金额扣成负额度；****B 全拦***      |
+| **6 项深水区生产对抗探针** | **`4 / 6`（逃逸 2 个高危 Bug）** | **`6 / 6`（0 逃逸）**           | *A 逃逸空串幂等键撞单 + 负数金额扣成负额度；**B 全拦***      |
 | **跨族评审投入与拦截**    | —                         | 仅 **`$0.2647`**（占总费 11.3%）  | 编码前拦 **4 P1** + 59 绿测试下再揪 **3 P1 + 2 隐坑** |
 | **真实 API 费用**    | `$0.7023`                 | `$2.3370`（`3.33×`，净增 ¥11.8） | 90.5% 缓存命中，以极小边际成本换取 0 资金事故               |
 | **自动化测试资产**      | 27 用例（315 行）              | **67 用例（726 行，+148%）**      | 含 `threading.Barrier` 真并发压测               |
@@ -53,7 +56,7 @@
 ### 1. 安装（支持 Codex / Claude Code / Antigravity）
 
 ```bash
-git clone https://github.com/<your-username>/cross-harness.git
+git clone https://github.com/wenjialu494-lgtm/cross-harness.git
 cd cross-harness
 ./install.sh
 ```
@@ -61,7 +64,7 @@ cd cross-harness
 ### 2. 一键初始化任意仓库（支持 Python / Java / Node / Go / Rust）
 
 ```bash
-# 自动探测技术栈并生成 .module-dev.toml 与防漂移 env-facts.md
+# 自动探测技术栈并生成 .cross-harness.toml 与防漂移 env-facts.md
 skills/cross-harness/scripts/init-project.sh --repo /path/to/your-repo --tracker local
 
 # 只读白名单巡检环境事实是否 FRESH
@@ -106,7 +109,7 @@ bash tests/run-all.sh
 
 ```text
 your-project/
-├── .module-dev.toml                         # 仓库级配置 (stack / commands / gates / tracker / runner)
+├── .cross-harness.toml                         # 仓库级配置 (stack / commands / gates / tracker / runner)
 ├── docs/
 │   ├── env-facts.md                         # 运行时环境事实清单 (check-env-facts.sh 只读巡检)
 │   └── T001-任务标题/                        # 任务过程档案目录 (<task_dir>)
@@ -120,7 +123,7 @@ your-project/
 │           ├── gates.json                   #   结构化门禁证据 (design_review / python_pytest / ...)
 │           ├── evidence.json                #   黑盒 Validator Playwright/截图验收清单 (G4)
 │           └── events.jsonl                 #   自动脱敏事件总线 (供 render-metrics.sh 统计)
-└── .module-dev/
+└── .cross-harness/
     ├── tasks/<task_id>.json                 # local 看板状态与交付物索引 (github/mcp 模式下不生成)
     └── runs/<run_id>.json                   # headless 每次派发的精确 Token 与耗时记录
 ```

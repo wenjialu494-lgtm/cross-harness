@@ -3,7 +3,7 @@
 #
 # Installed once as the global named hook "cross-harness-orca-worker" by
 # providers/antigravity.sh. Zero impact on human sessions: without
-# ORCA_MODULE_DEV_WORKER=1 every call is answered with {"decision":"allow"}.
+# ORCA_CROSS_HARNESS_WORKER=1 every call is answered with {"decision":"allow"}.
 #
 # Input  (stdin): agy PreToolUse JSON  {"toolCall":{"name":...,"args":{...}}, ...}
 # Output (stdout): {"decision":"allow|auto_approve|deny","reason":...}
@@ -22,7 +22,7 @@ set -euo pipefail
 
 payload="$(cat 2>/dev/null || true)"
 
-if [[ "${ORCA_MODULE_DEV_WORKER:-0}" != "1" ]]; then
+if [[ "${ORCA_CROSS_HARNESS_WORKER:-0}" != "1" ]]; then
   printf '{"decision":"allow"}\n'
   exit 0
 fi
@@ -234,7 +234,7 @@ def evaluate_command(command, allow, deny, scope_guard):
             continue
         for d in deny:
             if matches(words, d):
-                return "deny", f"'{d}' is forbidden for workers (module-dev Core #6): {seg.strip()}"
+                return "deny", f"'{d}' is forbidden for workers (cross-harness Core #6): {seg.strip()}"
         if not any(matches(words, a) for a in allow):
             return "deny", f"command not in the worker allowlist: {seg.strip()}"
         git_err = validate_git_add_or_commit(words, seg, scope_guard)

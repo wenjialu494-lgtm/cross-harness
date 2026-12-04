@@ -4,6 +4,6 @@ __pycache__/
 .pytest_cache/
 .venv/
 outputs/
-.module-dev/
+.cross-harness/
 *.db
 *.sqlite

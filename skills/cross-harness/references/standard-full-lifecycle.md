@@ -62,7 +62,7 @@ errors: []
 
 ### INIT — 登记
 - **FULL 必做**：从权威需归逐字裁剪本任务章节到 `00-需求原文片段.md`（标章节与版本），作为唯一原文副本，下游引用不整段复制；整本需归只挂在需求级。**STANDARD** 可将精简需求摘要直接并入 `03-开发设计.md`。
-- **环境事实浮出**：通过 `skills/cross-harness/scripts/resolve-env-facts.sh` 7 级定位项目环境事实清单（兼容 `--file` / `MODULE_DEV_ENV_FACTS_FILE`、仓库 `.module-dev.toml`/`.module-dev.json` 的 `env_facts_path`、`02document/环境事实清单.md`、`docs/环境事实清单.md`、`docs/env-facts.md`、`ENV_FACTS.md`；新仓库可通过 `skills/cross-harness/scripts/init-project.sh` 一键初始化配置与 `env-facts.md`，或基于 `templates/env-facts.md` 创建），命中当前域的条目摘要进入任务上下文包（严禁含凭据或本机信息）。
+- **环境事实浮出**：通过 `skills/cross-harness/scripts/resolve-env-facts.sh` 7 级定位项目环境事实清单（兼容 `--file` / `CROSS_HARNESS_ENV_FACTS_FILE`、仓库 `.cross-harness.toml`/`.cross-harness.json` 的 `env_facts_path`、`02document/环境事实清单.md`、`docs/环境事实清单.md`、`docs/env-facts.md`、`ENV_FACTS.md`；新仓库可通过 `skills/cross-harness/scripts/init-project.sh` 一键初始化配置与 `env-facts.md`，或基于 `templates/env-facts.md` 创建），命中当前域的条目摘要进入任务上下文包（严禁含凭据或本机信息）。
 - 退出条件：MCP 任务 ID/状态/依赖已登记，边界与验收口径明确。
 
 ### REQ & DESIGN — 需求、设计与冻结用例
@@ -99,7 +99,7 @@ errors: []
   - **纯单模块无页面 / 无外部联调的后端 STANDARD**（含纯后端 `I3` 与常规后端 `L2·I2`）：无需跑 Playwright，由独立 `reviewer` 合并完成代码评审与后端自动化测试复验（纯后端 `I3` 须按 `I3 护栏包` 跑通并发/回滚/越权/边界后端 runner RED→GREEN）。
 - **回归口径**：修复类跑“受影响用例 + 5–8 条冒烟集”；新需求跑全量用例表；同用例连续 3 轮不过升级用户。FAIL 立即记 `08-Bug修复记录.md` 并挂用例 ID（挂不上说明用例缺口，先补用例对账）。
 - **运行态实查纪律**：
-  1. 实查前先同步并重建运行产物（如按 `.module-dev.toml`/`.module-dev.json` 的 `commands.build` 重建或重启服务），通过 `resolve-env-facts.sh` 定位环境事实清单并核对触发标签（可选运行 `skills/cross-harness/scripts/check-env-facts.sh` 做防漂移巡检）。
+  1. 实查前先同步并重建运行产物（如按 `.cross-harness.toml`/`.cross-harness.json` 的 `commands.build` 重建或重启服务），通过 `resolve-env-facts.sh` 定位环境事实清单并核对触发标签（可选运行 `skills/cross-harness/scripts/check-env-facts.sh` 做防漂移巡检）。
   2. 交互/显隐/状态类改动必测双向转换路径（空→有、有→空、折叠→展开），不得只测稳态。
   3. 冒烟中任何需手动 JS 救场的现象即缺陷信号，立即登记，不得当作准备工作。
   4. **G5 DDL×代码联合冒烟（Plugin `ddl-crud`）**：含 schema 变更时，DDL 落地测试库后必跑真实 CRUD 全路径（含普通 `insert` 全字段），结果记入 `gates.json.ddl_crud_smoke`。
@@ -109,7 +109,7 @@ errors: []
 2. **Refs 与交付物同步**：各阶段产物落盘即通过 MCP `update_task` 同步 `refs`（不积压到最后）；变更报告须在转 `pending_acceptance` 或 `close_task` 前就位（FULL 独立 `07-变更报告.md`，STANDARD 写在 `06-过程记录.md` 末节）。
 3. **环境事实与复用规范沉淀（前后端通用，主动触发）**：通过 `skills/cross-harness/scripts/resolve-env-facts.sh` 定位目标仓环境事实清单；凡任务发现新环境/联调陷阱，或新增前后端公共组件、共享布局范式、全局交互规范与后端通用服务/工具封装，必须写入目标仓库的 `docs/环境事实清单.md` 与 `AGENTS.md`（目标仓尚无则**主动初始化**，禁止因「原仓库未维护」跳过），明确复用入口与高内聚低耦合红线，并抽查 ≤2 条旧条目（可运行 `skills/cross-harness/scripts/check-env-facts.sh` 巡检；过期标 `状态: stale` 不删除）。
 4. **G6 合并态冒烟**：任务期间合并过他人提交时，在合并态重跑冒烟并注明冲突处置；无合并记 `gates.json.merged_smoke.status = "na"`（或 `无合并，N/A`）。
-5. **机械校验（Core + Plugin 分层门禁）**：运行 `skills/cross-harness/scripts/validate-gates.sh <task_dir> [--repo <repo> --base <ref>] [--plugins <csv|none>] [--strict-escape] [--emit-events]`（`--list-gates` 可只读查看 Core `G4/G6/G7/G8/G9` 与 `scripts/gates/*.sh` 内置插件：`template-render`、`url-contract`、`ddl-crud`、`secret-scan`、`python-pytest`；传入 `--repo` 时读取 `.module-dev.toml`/`.module-dev.json` `gates.plugins`，缺省或为空自动兼容 legacy 3 插件，`["none"]` 或 `--plugins none` 显式关闭全部插件；`exit 5` 阻断，输出摘录记入 `06`；其中 G9 仅对同时声明 `acceptance_flow_version: 2` 与 `bug_escape_schema_version: 1` 的新档案生效，未声明的存量档案与既有 v2 档案永久豁免，支持 `--strict-escape` / `MODULE_DEV_STRICT_ESCAPE=1` 启用阻断；传 `--emit-events` 或 `MODULE_DEV_EMIT_EVENTS=1` 时将 `gate_checked` 含 `gates` 与 `plugins` 字典追加至 `<task_dir>/evidence/events.jsonl`）。若启用了自动事件流，收尾时可通过 `render-metrics.sh render-log --task-dir <task_dir>` 幂等刷新 `06-过程记录.md` 事实区块，让 `records` 代理专注人工可读业务总结与非脚本采集字段。
+5. **机械校验（Core + Plugin 分层门禁）**：运行 `skills/cross-harness/scripts/validate-gates.sh <task_dir> [--repo <repo> --base <ref>] [--plugins <csv|none>] [--strict-escape] [--emit-events]`（`--list-gates` 可只读查看 Core `G4/G6/G7/G8/G9` 与 `scripts/gates/*.sh` 内置插件：`template-render`、`url-contract`、`ddl-crud`、`secret-scan`、`python-pytest`；传入 `--repo` 时读取 `.cross-harness.toml`/`.cross-harness.json` `gates.plugins`，缺省或为空自动兼容 legacy 3 插件，`["none"]` 或 `--plugins none` 显式关闭全部插件；`exit 5` 阻断，输出摘录记入 `06`；其中 G9 仅对同时声明 `acceptance_flow_version: 2` 与 `bug_escape_schema_version: 1` 的新档案生效，未声明的存量档案与既有 v2 档案永久豁免，支持 `--strict-escape` / `CROSS_HARNESS_STRICT_ESCAPE=1` 启用阻断；传 `--emit-events` 或 `CROSS_HARNESS_EMIT_EVENTS=1` 时将 `gate_checked` 含 `gates` 与 `plugins` 字典追加至 `<task_dir>/evidence/events.jsonl`）。若启用了自动事件流，收尾时可通过 `render-metrics.sh render-log --task-dir <task_dir>` 幂等刷新 `06-过程记录.md` 事实区块，让 `records` 代理专注人工可读业务总结与非脚本采集字段。
 6. 核对 `git status`、diff 与业务意图注释；仅在用户明确请求后由主会话提交、合并至用户确认的 `<目标分支>`，推送需单独授权，最后通过 MCP `close_task` 关闭。
 
 ## 评审、缺陷与契约规则
@@ -148,7 +148,7 @@ errors: []
   - `close --task-id <id> [--expected-row-version <int>] [--deliverable <d>] [--file <path>] [--ref <name=url>] [--summary <s>]`：关闭任务（默认 `mcp-dashboard` 输出 `close_task` 桥接契约 JSON，语义与 MCP-only 流程一致）。
 - **`local` / `github` 无内部看板同步示例**：
   ```bash
-  # 纯本地 JSON 状态（复用 tracker.path，默认 .module-dev/tasks）
+  # 纯本地 JSON 状态（复用 tracker.path，默认 .cross-harness/tasks）
   skills/cross-harness/scripts/tracker.sh --repo . --tracker local --json update_stage --task-id T001 --stage DEV
   skills/cross-harness/scripts/tracker.sh --repo . --tracker local --json close --task-id T001 --summary "验收通过"
 

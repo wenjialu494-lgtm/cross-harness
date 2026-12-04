@@ -38,9 +38,9 @@ def print_help():
         "Usage: resolve-project-config.sh [--repo <dir>] [--file <path>] [--get <dot.path>] [--json] [--validate] [-h|--help]\n\n"
         "Precedence:\n"
         "  1. --file <path>              (source: cli)\n"
-        "  2. MODULE_DEV_CONFIG_FILE     (source: env)\n"
-        "  3. <repo>/.module-dev.toml    (source: toml)\n"
-        "  4. <repo>/.module-dev.json    (source: json)\n"
+        "  2. CROSS_HARNESS_CONFIG_FILE     (source: env)\n"
+        "  3. <repo>/.cross-harness.toml    (source: toml)\n"
+        "  4. <repo>/.cross-harness.json    (source: json)\n"
         "  5. Built-in defaults          (source: default, config_path: null, exit 0)\n"
     )
 
@@ -250,7 +250,7 @@ def validate_and_normalize(raw, repo_real, found):
 def detect_format_by_name(path_str):
     lower = path_str.lower()
     if lower.endswith((".yaml", ".yml")):
-        die(f"YAML configuration is not supported ({path_str}); use .module-dev.toml or .module-dev.json")
+        die(f"YAML configuration is not supported ({path_str}); use .cross-harness.toml or .cross-harness.json")
     if lower.endswith(".toml"):
         return "toml"
     if lower.endswith(".json"):
@@ -287,7 +287,7 @@ def parse_config_file(real_p, fmt):
         if tomllib is None:
             die(
                 f"cannot parse TOML config '{real_p}': Python {sys.version.split()[0]} lacks stdlib 'tomllib' "
-                "(requires Python 3.11+); upgrade Python to 3.11+ or use .module-dev.json"
+                "(requires Python 3.11+); upgrade Python to 3.11+ or use .cross-harness.json"
             )
         try:
             with open(real_p, "rb") as fh:
@@ -368,7 +368,7 @@ def main():
         die(f"--repo path is not a directory: {repo_arg}")
     repo_real = os.path.realpath(repo_arg)
 
-    env_cfg = os.environ.get("MODULE_DEV_CONFIG_FILE", "").strip()
+    env_cfg = os.environ.get("CROSS_HARNESS_CONFIG_FILE", "").strip()
 
     found = False
     source = "default"
@@ -385,13 +385,13 @@ def main():
         source = "env"
         found = True
     else:
-        toml_cand = os.path.join(repo_real, ".module-dev.toml")
-        json_cand = os.path.join(repo_real, ".module-dev.json")
+        toml_cand = os.path.join(repo_real, ".cross-harness.toml")
+        json_cand = os.path.join(repo_real, ".cross-harness.json")
         has_toml = os.path.lexists(toml_cand)
         has_json = os.path.lexists(json_cand)
         if has_toml and has_json:
             sys.stderr.write(
-                f"WARN: both .module-dev.toml and .module-dev.json exist in {repo_real}; using .module-dev.toml\n"
+                f"WARN: both .cross-harness.toml and .cross-harness.json exist in {repo_real}; using .cross-harness.toml\n"
             )
             chosen_cand, source, fmt = toml_cand, "toml", "toml"
             found = True
@@ -451,7 +451,7 @@ def main():
         sys.stdout.write(json.dumps(envelope, ensure_ascii=False, indent=2) + "\n")
     elif validate_mode:
         loc = rel_path if rel_path is not None else "default"
-        sys.stdout.write(f"OK: valid module-dev config (source={source}, path={loc})\n")
+        sys.stdout.write(f"OK: valid cross-harness config (source={source}, path={loc})\n")
     else:
         if config_path is not None:
             sys.stdout.write(config_path + "\n")

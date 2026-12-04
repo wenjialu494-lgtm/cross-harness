@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # cross-harness-orca/scripts/runners/orca.sh — External pluggable Orca runner adapter
-# Implements the module-dev runner.sh plugin contract via Dependency Inversion:
-# cross-harness-orca plugs INTO module-dev (via MODULE_DEV_RUNNER_DIR or ~/.module-dev/runners/orca.sh),
-# while module-dev itself retains zero dependency on Orca.
+# Implements the cross-harness runner.sh plugin contract via Dependency Inversion:
+# cross-harness-orca plugs INTO cross-harness (via CROSS_HARNESS_RUNNER_DIR or ~/.cross-harness/runners/orca.sh),
+# while cross-harness itself retains zero dependency on Orca.
 set -euo pipefail
 
 ORCA_SCRIPTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -27,7 +27,7 @@ def parse_args(argv):
         die("missing action")
     action = argv[0]
     opts = {
-        "repo": os.environ.get("MODULE_DEV_REPO_ROOT", "."),
+        "repo": os.environ.get("CROSS_HARNESS_REPO_ROOT", "."),
         "role": "implementer",
         "provider": "",
         "model": "",

@@ -3,8 +3,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-MODULE_DEV_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-REPO_ROOT="$(cd "$MODULE_DEV_DIR/../.." && pwd)"
+CROSS_HARNESS_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+REPO_ROOT="$(cd "$CROSS_HARNESS_DIR/../.." && pwd)"
 
 TMP_ROOT="$(mktemp -d)"
 cleanup() {
@@ -12,10 +12,10 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Hermetic environment: clear MODULE_DEV_* overrides so host settings never leak in.
+# Hermetic environment: clear CROSS_HARNESS_* overrides so host settings never leak in.
 while IFS= read -r v; do
   [[ -z "$v" ]] || unset "$v"
-done < <(env | awk -F= '/^MODULE_DEV_/ {print $1}')
+done < <(env | awk -F= '/^CROSS_HARNESS_/ {print $1}')
 
 FAILURES=0
 PASSED=0
@@ -99,8 +99,8 @@ EOF
 
 tc_001() {
   local tc="TC-001"
-  local bug_tpl="$MODULE_DEV_DIR/templates/bug-log.md"
-  local plan_tpl="$MODULE_DEV_DIR/templates/task_plan.md"
+  local bug_tpl="$CROSS_HARNESS_DIR/templates/bug-log.md"
+  local plan_tpl="$CROSS_HARNESS_DIR/templates/task_plan.md"
   if [[ ! -f "$bug_tpl" || ! -f "$plan_tpl" ]]; then
     fail_case "$tc" "missing template files"
     return
@@ -135,7 +135,7 @@ PY
 
 tc_002() {
   local tc="TC-002"
-  local f="$MODULE_DEV_DIR/references/bug-fix-lifecycle.md"
+  local f="$CROSS_HARNESS_DIR/references/bug-fix-lifecycle.md"
   if [[ ! -f "$f" ]]; then
     fail_case "$tc" "missing $f"
     return
@@ -162,7 +162,7 @@ PY
 
 tc_003() {
   local tc="TC-003"
-  local f="$MODULE_DEV_DIR/templates/env-facts.md"
+  local f="$CROSS_HARNESS_DIR/templates/env-facts.md"
   if [[ ! -f "$f" ]]; then
     fail_case "$tc" "missing $f"
     return
@@ -189,9 +189,9 @@ PY
 
 tc_004() {
   local tc="TC-004"
-  local f1="$MODULE_DEV_DIR/SKILL.md"
-  local f2="$MODULE_DEV_DIR/references/standard-full-lifecycle.md"
-  local f3="$MODULE_DEV_DIR/adapters/orca/README.md"
+  local f1="$CROSS_HARNESS_DIR/SKILL.md"
+  local f2="$CROSS_HARNESS_DIR/references/standard-full-lifecycle.md"
+  local f3="$CROSS_HARNESS_DIR/adapters/orca/README.md"
   if python3 - "$f1" "$f2" "$f3" <<'PY'
 import sys
 s1 = open(sys.argv[1], encoding="utf-8").read()
@@ -243,7 +243,7 @@ EOF
 - found_stage: DEV
 EOF
 
-  local script="$MODULE_DEV_DIR/scripts/defect-escape-report.sh"
+  local script="$CROSS_HARNESS_DIR/scripts/defect-escape-report.sh"
   if [[ ! -x "$script" ]]; then
     fail_case "$tc" "missing executable $script"
     return
@@ -294,7 +294,7 @@ EOF
 - found_stage: DEV
 EOF
 
-  local script="$MODULE_DEV_DIR/scripts/defect-escape-report.sh"
+  local script="$CROSS_HARNESS_DIR/scripts/defect-escape-report.sh"
   run_capture "$script" --json "$case_dir"
   [[ "$LAST_RC" -eq 0 ]] || { fail_case "$tc" "dir --json exit $LAST_RC: $LAST_STDERR"; return; }
   local dir_json="$LAST_STDOUT"
@@ -345,7 +345,7 @@ EOF
   done
   ln -s "$repoA/docs" "$case_dir/repoA_docs_link"
 
-  local script="$MODULE_DEV_DIR/scripts/defect-escape-report.sh"
+  local script="$CROSS_HARNESS_DIR/scripts/defect-escape-report.sh"
   run_capture "$script" --json "$repoA" "$repoB"
   [[ "$LAST_RC" -eq 0 ]] || { fail_case "$tc" "(a) exit $LAST_RC"; return; }
   local json_a="$LAST_STDOUT"
@@ -401,7 +401,7 @@ tc_008() {
 - prevention_hook: test:t1.sh
 EOF
 
-  local script="$MODULE_DEV_DIR/scripts/defect-escape-report.sh"
+  local script="$CROSS_HARNESS_DIR/scripts/defect-escape-report.sh"
   run_capture "$script" --json "$case_dir"
   [[ "$LAST_RC" -eq 0 ]] || { fail_case "$tc" "default threshold exit $LAST_RC"; return; }
   local j2="$LAST_STDOUT"
@@ -460,7 +460,7 @@ tc_009() {
 - escape_stage: BOGUS
 EOF
 
-  local script="$MODULE_DEV_DIR/scripts/defect-escape-report.sh"
+  local script="$CROSS_HARNESS_DIR/scripts/defect-escape-report.sh"
   run_capture "$script" --json "$case_dir"
   [[ "$LAST_RC" -eq 0 ]] || { fail_case "$tc" "exit $LAST_RC"; return; }
 
@@ -503,7 +503,7 @@ tc_010() {
 - prevention_hook: test:c.sh
 EOF
 
-  local script="$MODULE_DEV_DIR/scripts/defect-escape-report.sh"
+  local script="$CROSS_HARNESS_DIR/scripts/defect-escape-report.sh"
   run_capture "$script" --json "$case_dir"
   [[ "$LAST_RC" -eq 0 ]] || { fail_case "$tc" "exit $LAST_RC"; return; }
 
@@ -539,7 +539,7 @@ tc_011() {
 - **防复发落点（prevention_hook）**：env-fact:jdk17
 EOF
 
-  local script="$MODULE_DEV_DIR/scripts/defect-escape-report.sh"
+  local script="$CROSS_HARNESS_DIR/scripts/defect-escape-report.sh"
   run_capture "$script" --json "$case_dir"
   [[ "$LAST_RC" -eq 0 ]] || { fail_case "$tc" "exit $LAST_RC"; return; }
 
@@ -578,7 +578,7 @@ tc_012() {
 - found_stage: DEV
 EOF
 
-  local script="$MODULE_DEV_DIR/scripts/defect-escape-report.sh"
+  local script="$CROSS_HARNESS_DIR/scripts/defect-escape-report.sh"
   run_capture "$script" --json "$case_dir"
   [[ "$LAST_RC" -eq 0 ]] || { fail_case "$tc" "exit $LAST_RC"; return; }
 
@@ -611,7 +611,7 @@ tc_013() {
 - 根因：缓存未清理
 EOF
 
-  local script="$MODULE_DEV_DIR/scripts/defect-escape-report.sh"
+  local script="$CROSS_HARNESS_DIR/scripts/defect-escape-report.sh"
   run_capture "$script" --json "$case_dir"
   [[ "$LAST_RC" -eq 0 ]] || { fail_case "$tc" "exit $LAST_RC"; return; }
 
@@ -688,7 +688,7 @@ tc_014() {
 - 处置边界说明
 EOF
 
-  local script="$MODULE_DEV_DIR/scripts/defect-escape-report.sh"
+  local script="$CROSS_HARNESS_DIR/scripts/defect-escape-report.sh"
   run_capture "$script" --file "$case_dir/08-Bug修复记录.md" --json
   [[ "$LAST_RC" -eq 0 ]] || { fail_case "$tc" "(a) exit $LAST_RC"; return; }
   local json_a="$LAST_STDOUT"
@@ -735,7 +735,7 @@ tc_015() {
 - found_stage: DEV
 EOF
 
-  local script="$MODULE_DEV_DIR/scripts/defect-escape-report.sh"
+  local script="$CROSS_HARNESS_DIR/scripts/defect-escape-report.sh"
   run_capture "$script" --since 2026-11-01 --until 2026-11-30 --json "$case_dir"
   [[ "$LAST_RC" -eq 0 ]] || { fail_case "$tc" "(a) exit $LAST_RC"; return; }
   python3 - "$LAST_STDOUT" <<'PY' || { fail_case "$tc" "(a) date filter mismatch"; return; }
@@ -775,7 +775,7 @@ EOF
 - found_stage: DEV
 EOF
 
-  local script="$MODULE_DEV_DIR/scripts/defect-escape-report.sh"
+  local script="$CROSS_HARNESS_DIR/scripts/defect-escape-report.sh"
   run_capture "$script" --json "$repo_a"
   [[ "$LAST_RC" -eq 0 ]] || { fail_case "$tc" "(a1) exit $LAST_RC"; return; }
   python3 -c 'import json,sys; d=json.loads(sys.argv[1]); assert d["total_bugs"]==1' "$LAST_STDOUT" || { fail_case "$tc" "(a1) count"; return; }
@@ -829,7 +829,7 @@ bug_escape_schema_version: 1
 - found_stage: DEV
 EOF
 
-  run_capture "$MODULE_DEV_DIR/scripts/validate-gates.sh" "$task_dir"
+  run_capture "$CROSS_HARNESS_DIR/scripts/validate-gates.sh" "$task_dir"
   if [[ "$LAST_RC" -eq 0 && "$LAST_STDOUT" == *"OK G8 验收闭环"* && "$LAST_STDOUT" == *"OK G9 缺陷逃逸闭合"* && "$LAST_STDOUT" != *"WARN G9"* && "$LAST_STDOUT" != *"FAIL G9"* ]]; then
     pass_case "$tc" "G9 passes cleanly when escaped bugs closed and DEV exempt"
   else
@@ -852,7 +852,7 @@ bug_escape_schema_version: 1
 - prevention_hook: TODO
 EOF
 
-  run_capture "$MODULE_DEV_DIR/scripts/validate-gates.sh" "$task_dir"
+  run_capture "$CROSS_HARNESS_DIR/scripts/validate-gates.sh" "$task_dir"
   if [[ "$LAST_RC" -eq 0 && "$LAST_STDOUT" == *"OK G8"* && "$LAST_STDOUT" == *"WARN G9 缺陷逃逸闭合"* && "$LAST_STDOUT" == *"BUG-20261202-01"* && "$LAST_STDOUT" == *"PASS(with WARN:"* && "$LAST_STDOUT" == *"G9"* ]]; then
     pass_case "$tc" "default G9 mode emits WARN and exit 0"
   else
@@ -874,12 +874,12 @@ bug_escape_schema_version: 1
 - escape_stage: TEST
 EOF
 
-  run_capture "$MODULE_DEV_DIR/scripts/validate-gates.sh" --strict-escape "$task_dir"
+  run_capture "$CROSS_HARNESS_DIR/scripts/validate-gates.sh" --strict-escape "$task_dir"
   [[ "$LAST_RC" -eq 5 && "$LAST_STDOUT" == *"OK G8"* && "$LAST_STDOUT" == *"FAIL G9 缺陷逃逸闭合"* && "$LAST_STDOUT" == *"BUG-20261202-01"* && "$LAST_STDERR" == *"G9"* ]] || {
     fail_case "$tc" "(a) --strict-escape rc=$LAST_RC stdout=$LAST_STDOUT stderr=$LAST_STDERR"; return
   }
 
-  run_capture env MODULE_DEV_STRICT_ESCAPE=1 "$MODULE_DEV_DIR/scripts/validate-gates.sh" "$task_dir"
+  run_capture env CROSS_HARNESS_STRICT_ESCAPE=1 "$CROSS_HARNESS_DIR/scripts/validate-gates.sh" "$task_dir"
   [[ "$LAST_RC" -eq 5 && "$LAST_STDOUT" == *"OK G8"* && "$LAST_STDOUT" == *"FAIL G9 缺陷逃逸闭合"* && "$LAST_STDOUT" == *"BUG-20261202-01"* && "$LAST_STDERR" == *"G9"* ]] || {
     fail_case "$tc" "(b) env strict rc=$LAST_RC stdout=$LAST_STDOUT stderr=$LAST_STDERR"; return
   }
@@ -910,11 +910,11 @@ EOF
 EOF
 
   for tdir in "$task_a" "$task_b"; do
-    run_capture "$MODULE_DEV_DIR/scripts/validate-gates.sh" --strict-escape "$tdir"
+    run_capture "$CROSS_HARNESS_DIR/scripts/validate-gates.sh" --strict-escape "$tdir"
     [[ "$LAST_RC" -eq 0 && "$LAST_STDOUT" == *"OK G9 缺陷逃逸闭合: N/A"* && "$LAST_STDOUT" != *"WARN G9"* && "$LAST_STDOUT" != *"FAIL G9"* ]] || {
       fail_case "$tc" "strict cli failed exemption on $tdir: rc=$LAST_RC stdout=$LAST_STDOUT stderr=$LAST_STDERR"; return
     }
-    run_capture env MODULE_DEV_STRICT_ESCAPE=1 "$MODULE_DEV_DIR/scripts/validate-gates.sh" "$tdir"
+    run_capture env CROSS_HARNESS_STRICT_ESCAPE=1 "$CROSS_HARNESS_DIR/scripts/validate-gates.sh" "$tdir"
     [[ "$LAST_RC" -eq 0 && "$LAST_STDOUT" == *"OK G9 缺陷逃逸闭合: N/A"* && "$LAST_STDOUT" != *"WARN G9"* && "$LAST_STDOUT" != *"FAIL G9"* ]] || {
       fail_case "$tc" "strict env failed exemption on $tdir: rc=$LAST_RC stdout=$LAST_STDOUT stderr=$LAST_STDERR"; return
     }
@@ -951,7 +951,7 @@ bug_escape_schema_version: 1
 EOF
 
   for tdir in "$d1" "$d2" "$d3" "$d4"; do
-    run_capture "$MODULE_DEV_DIR/scripts/validate-gates.sh" --strict-escape "$tdir"
+    run_capture "$CROSS_HARNESS_DIR/scripts/validate-gates.sh" --strict-escape "$tdir"
     [[ "$LAST_RC" -eq 0 && "$LAST_STDOUT" == *"OK G9 缺陷逃逸闭合: N/A"* ]] || {
       fail_case "$tc" "expected OK G9 N/A for $tdir: rc=$LAST_RC stdout=$LAST_STDOUT stderr=$LAST_STDERR"; return
     }
@@ -1009,12 +1009,12 @@ EOF
         ;;
     esac
 
-    run_capture "$MODULE_DEV_DIR/scripts/validate-gates.sh" "$tdir"
+    run_capture "$CROSS_HARNESS_DIR/scripts/validate-gates.sh" "$tdir"
     [[ "$LAST_RC" -eq 0 && "$LAST_STDOUT" == *"OK G8"* && "$LAST_STDOUT" == *"WARN G9"* && "$LAST_STDOUT" == *"$bug_id"* ]] || {
       fail_case "$tc" "default mode failed for $kind: rc=$LAST_RC stdout=$LAST_STDOUT"; return
     }
 
-    run_capture "$MODULE_DEV_DIR/scripts/validate-gates.sh" --strict-escape "$tdir"
+    run_capture "$CROSS_HARNESS_DIR/scripts/validate-gates.sh" --strict-escape "$tdir"
     [[ "$LAST_RC" -eq 5 && "$LAST_STDOUT" == *"OK G8"* && "$LAST_STDOUT" == *"FAIL G9"* && "$LAST_STDOUT" == *"$bug_id"* ]] || {
       fail_case "$tc" "strict mode failed for $kind: rc=$LAST_RC stdout=$LAST_STDOUT"; return
     }
@@ -1029,7 +1029,7 @@ tc_023() {
   local bin_dir="$case_dir/bin"
   local task_dir="$case_dir/task"
   mkdir -p "$bin_dir"
-  cp "$MODULE_DEV_DIR/scripts/validate-gates.sh" "$bin_dir/validate-gates.sh"
+  cp "$CROSS_HARNESS_DIR/scripts/validate-gates.sh" "$bin_dir/validate-gates.sh"
   chmod +x "$bin_dir/validate-gates.sh"
 
   build_g8_pass_task "$task_dir" "2" "1" "STANDARD" "CLOSE"
@@ -1073,7 +1073,7 @@ tc_024() {
   printf '# env\n' >"$repo/custom/env.md"
   printf '# cli\n' >"$repo/custom/cli.md"
 
-  local script="$MODULE_DEV_DIR/scripts/resolve-env-facts.sh"
+  local script="$CROSS_HARNESS_DIR/scripts/resolve-env-facts.sh"
   [[ -x "$script" ]] || { fail_case "$tc" "missing executable $script"; return; }
 
   check_step() {
@@ -1092,15 +1092,15 @@ assert os.path.isabs(d["path"]) and d["exists"] is True
 PY
   }
 
-  check_step "cli" "custom/cli.md" env MODULE_DEV_ENV_FACTS_FILE="custom/env.md" "$script" --repo "$repo" --file "custom/cli.md" --json || return
-  check_step "env" "custom/env.md" env MODULE_DEV_ENV_FACTS_FILE="custom/env.md" "$script" --repo "$repo" --json || return
-  check_step "legacy_02document" "02document/环境事实清单.md" env -u MODULE_DEV_ENV_FACTS_FILE "$script" --repo "$repo" --json || return
+  check_step "cli" "custom/cli.md" env CROSS_HARNESS_ENV_FACTS_FILE="custom/env.md" "$script" --repo "$repo" --file "custom/cli.md" --json || return
+  check_step "env" "custom/env.md" env CROSS_HARNESS_ENV_FACTS_FILE="custom/env.md" "$script" --repo "$repo" --json || return
+  check_step "legacy_02document" "02document/环境事实清单.md" env -u CROSS_HARNESS_ENV_FACTS_FILE "$script" --repo "$repo" --json || return
   rm "$repo/02document/环境事实清单.md"
-  check_step "docs_zh" "docs/环境事实清单.md" env -u MODULE_DEV_ENV_FACTS_FILE "$script" --repo "$repo" --json || return
+  check_step "docs_zh" "docs/环境事实清单.md" env -u CROSS_HARNESS_ENV_FACTS_FILE "$script" --repo "$repo" --json || return
   rm "$repo/docs/环境事实清单.md"
-  check_step "docs_en" "docs/env-facts.md" env -u MODULE_DEV_ENV_FACTS_FILE "$script" --repo "$repo" --json || return
+  check_step "docs_en" "docs/env-facts.md" env -u CROSS_HARNESS_ENV_FACTS_FILE "$script" --repo "$repo" --json || return
   rm "$repo/docs/env-facts.md"
-  check_step "root_en" "ENV_FACTS.md" env -u MODULE_DEV_ENV_FACTS_FILE "$script" --repo "$repo" --json || return
+  check_step "root_en" "ENV_FACTS.md" env -u CROSS_HARNESS_ENV_FACTS_FILE "$script" --repo "$repo" --json || return
 
   pass_case "$tc" "6-level priority chain verified"
 }
@@ -1113,7 +1113,7 @@ tc_025() {
   local expected_path
   expected_path="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$repo/02document/环境事实清单.md")"
 
-  run_capture env -u MODULE_DEV_ENV_FACTS_FILE "$MODULE_DEV_DIR/scripts/resolve-env-facts.sh" --repo "$repo"
+  run_capture env -u CROSS_HARNESS_ENV_FACTS_FILE "$CROSS_HARNESS_DIR/scripts/resolve-env-facts.sh" --repo "$repo"
   if [[ "$LAST_RC" -eq 0 && "$LAST_STDOUT" == "$expected_path" ]]; then
     pass_case "$tc" "legacy 02document/环境事实清单.md resolved in text mode"
   else
@@ -1126,24 +1126,24 @@ tc_026() {
   local repo="$TMP_ROOT/$tc/repo"
   mkdir -p "$repo/02document" "$repo/docs"
   printf '# legacy\n' >"$repo/02document/环境事实清单.md"
-  local script="$MODULE_DEV_DIR/scripts/resolve-env-facts.sh"
+  local script="$CROSS_HARNESS_DIR/scripts/resolve-env-facts.sh"
 
   for mode in "cli_missing" "env_missing" "cli_dir"; do
     case "$mode" in
       cli_missing)
-        run_capture env -u MODULE_DEV_ENV_FACTS_FILE "$script" --repo "$repo" --file "missing.md"
+        run_capture env -u CROSS_HARNESS_ENV_FACTS_FILE "$script" --repo "$repo" --file "missing.md"
         [[ "$LAST_RC" -eq 1 && -z "$LAST_STDOUT" && -n "$LAST_STDERR" ]] || { fail_case "$tc" "$mode text"; return; }
-        run_capture env -u MODULE_DEV_ENV_FACTS_FILE "$script" --repo "$repo" --file "missing.md" --json
+        run_capture env -u CROSS_HARNESS_ENV_FACTS_FILE "$script" --repo "$repo" --file "missing.md" --json
         ;;
       env_missing)
-        run_capture env MODULE_DEV_ENV_FACTS_FILE="missing.md" "$script" --repo "$repo"
+        run_capture env CROSS_HARNESS_ENV_FACTS_FILE="missing.md" "$script" --repo "$repo"
         [[ "$LAST_RC" -eq 1 && -z "$LAST_STDOUT" && -n "$LAST_STDERR" ]] || { fail_case "$tc" "$mode text"; return; }
-        run_capture env MODULE_DEV_ENV_FACTS_FILE="missing.md" "$script" --repo "$repo" --json
+        run_capture env CROSS_HARNESS_ENV_FACTS_FILE="missing.md" "$script" --repo "$repo" --json
         ;;
       cli_dir)
-        run_capture env -u MODULE_DEV_ENV_FACTS_FILE "$script" --repo "$repo" --file "docs"
+        run_capture env -u CROSS_HARNESS_ENV_FACTS_FILE "$script" --repo "$repo" --file "docs"
         [[ "$LAST_RC" -eq 1 && -z "$LAST_STDOUT" && -n "$LAST_STDERR" ]] || { fail_case "$tc" "$mode text"; return; }
-        run_capture env -u MODULE_DEV_ENV_FACTS_FILE "$script" --repo "$repo" --file "docs" --json
+        run_capture env -u CROSS_HARNESS_ENV_FACTS_FILE "$script" --repo "$repo" --file "docs" --json
         ;;
     esac
     [[ "$LAST_RC" -eq 1 && -n "$LAST_STDERR" ]] || { fail_case "$tc" "$mode json exit"; return; }
@@ -1159,16 +1159,16 @@ tc_027() {
   local tc="TC-027"
   local repo="$TMP_ROOT/$tc/empty_repo"
   mkdir -p "$repo"
-  local script="$MODULE_DEV_DIR/scripts/resolve-env-facts.sh"
+  local script="$CROSS_HARNESS_DIR/scripts/resolve-env-facts.sh"
 
-  run_capture env -u MODULE_DEV_ENV_FACTS_FILE "$script" --repo "$repo"
+  run_capture env -u CROSS_HARNESS_ENV_FACTS_FILE "$script" --repo "$repo"
   [[ "$LAST_RC" -eq 1 && -z "$LAST_STDOUT" ]] || { fail_case "$tc" "(a) exit $LAST_RC"; return; }
 
-  run_capture env -u MODULE_DEV_ENV_FACTS_FILE "$script" --repo "$repo" --json
+  run_capture env -u CROSS_HARNESS_ENV_FACTS_FILE "$script" --repo "$repo" --json
   [[ "$LAST_RC" -eq 1 ]] || { fail_case "$tc" "(b) exit $LAST_RC"; return; }
   python3 -c 'import json,sys; d=json.loads(sys.argv[1]); assert d["found"] is False' "$LAST_STDOUT" || { fail_case "$tc" "(b) json"; return; }
 
-  run_capture env -u MODULE_DEV_ENV_FACTS_FILE "$script" --repo "$repo" --quiet
+  run_capture env -u CROSS_HARNESS_ENV_FACTS_FILE "$script" --repo "$repo" --quiet
   [[ "$LAST_RC" -eq 1 && -z "$LAST_STDOUT" ]] || { fail_case "$tc" "(c) quiet"; return; }
 
   run_capture "$script" --repo "$TMP_ROOT/$tc/no_such_repo" --json
@@ -1204,7 +1204,7 @@ tc_028() {
 - expected：\`\`
 EOF
 
-  local script="$MODULE_DEV_DIR/scripts/check-env-facts.sh"
+  local script="$CROSS_HARNESS_DIR/scripts/check-env-facts.sh"
   [[ -x "$script" ]] || { fail_case "$tc" "missing executable $script"; return; }
   run_capture "$script" --repo "$repo" --file "$repo/docs/env-facts.md" --today 2026-12-02 --json
   [[ "$LAST_RC" -eq 0 ]] || { fail_case "$tc" "exit $LAST_RC: $LAST_STDERR"; return; }
@@ -1243,7 +1243,7 @@ tc_029() {
 - 验证日期：2026-12-01
 EOF
 
-  run_capture "$MODULE_DEV_DIR/scripts/check-env-facts.sh" --file "$case_tmp/env-facts.md" --today 2026-12-02 --stale-days 30 --json
+  run_capture "$CROSS_HARNESS_DIR/scripts/check-env-facts.sh" --file "$case_tmp/env-facts.md" --today 2026-12-02 --stale-days 30 --json
   [[ "$LAST_RC" -eq 3 ]] || { fail_case "$tc" "expected exit 3, got $LAST_RC"; return; }
   if python3 - "$LAST_STDOUT" <<'PY'
 import json, sys
@@ -1336,7 +1336,7 @@ EOF
 - expected：``
 EOF
 
-  run_capture env PATH="$mock_bin:$PATH" "$MODULE_DEV_DIR/scripts/check-env-facts.sh" --repo "$repo" --file "$repo/env-facts.md" --run-checks --today 2026-12-02 --json
+  run_capture env PATH="$mock_bin:$PATH" "$CROSS_HARNESS_DIR/scripts/check-env-facts.sh" --repo "$repo" --file "$repo/env-facts.md" --run-checks --today 2026-12-02 --json
   [[ "$LAST_RC" -eq 0 ]] || { fail_case "$tc" "exit $LAST_RC stdout=$LAST_STDOUT stderr=$LAST_STDERR"; return; }
   if python3 - "$LAST_STDOUT" <<'PY'
 import json, sys
@@ -1376,7 +1376,7 @@ tc_031() {
 - verify_cmd：`test -f no_such_file`
 EOF
 
-  run_capture "$MODULE_DEV_DIR/scripts/check-env-facts.sh" --repo "$repo" --file "$repo/env-facts.md" --run-checks --today 2026-12-02 --json
+  run_capture "$CROSS_HARNESS_DIR/scripts/check-env-facts.sh" --repo "$repo" --file "$repo/env-facts.md" --run-checks --today 2026-12-02 --json
   [[ "$LAST_RC" -eq 1 ]] || { fail_case "$tc" "expected exit 1, got $LAST_RC"; return; }
   if python3 - "$LAST_STDOUT" <<'PY'
 import json, sys
@@ -1422,7 +1422,7 @@ tc_032() {
 - verify_cmd：\`python3 --version \`touch $case_tmp/pwn4\`\`
 EOF
 
-  run_capture "$MODULE_DEV_DIR/scripts/check-env-facts.sh" --repo "$repo" --file "$repo/env-facts.md" --run-checks --today 2026-12-02 --json
+  run_capture "$CROSS_HARNESS_DIR/scripts/check-env-facts.sh" --repo "$repo" --file "$repo/env-facts.md" --run-checks --today 2026-12-02 --json
   [[ "$LAST_RC" -eq 1 ]] || { fail_case "$tc" "expected exit 1, got $LAST_RC"; return; }
   for p in pwn1 pwn2 pwn3 pwn4; do
     [[ ! -e "$case_tmp/$p" ]] || { fail_case "$tc" "side effect $p created!"; return; }
@@ -1484,7 +1484,7 @@ tc_033() {
 - verify_cmd：git reset --hard
 EOF
 
-  local script="$MODULE_DEV_DIR/scripts/check-env-facts.sh"
+  local script="$CROSS_HARNESS_DIR/scripts/check-env-facts.sh"
   run_capture "$script" --repo "$repo" --file "$repo/env-facts.md" --run-checks --today 2026-12-02 --json
   [[ "$LAST_RC" -eq 1 ]] || { fail_case "$tc" "(a) expected exit 1, got $LAST_RC"; return; }
   [[ "$(cat "$case_tmp/keep.txt")" == "intact" && ! -e "$case_tmp/pwn_touch" ]] || { fail_case "$tc" "sentinel violated"; return; }
@@ -1544,7 +1544,7 @@ tc_034() {
 - verify_cmd：`test -f alias.txt`
 EOF
 
-  run_capture "$MODULE_DEV_DIR/scripts/check-env-facts.sh" --repo "$repo" --file "$repo/env-facts.md" --run-checks --today 2026-12-02 --json
+  run_capture "$CROSS_HARNESS_DIR/scripts/check-env-facts.sh" --repo "$repo" --file "$repo/env-facts.md" --run-checks --today 2026-12-02 --json
   [[ "$LAST_RC" -eq 1 ]] || { fail_case "$tc" "expected exit 1, got $LAST_RC"; return; }
   if python3 - "$LAST_STDOUT" <<'PY'
 import json, sys
@@ -1590,7 +1590,7 @@ EOF
 
   local start_ts end_ts elapsed
   start_ts="$(python3 -c 'import time; print(int(time.time()))')"
-  run_capture env PATH="$mock_bin:$PATH" "$MODULE_DEV_DIR/scripts/check-env-facts.sh" --repo "$repo" --file "$repo/timeout.md" --run-checks --timeout 1 --today 2026-12-02 --json
+  run_capture env PATH="$mock_bin:$PATH" "$CROSS_HARNESS_DIR/scripts/check-env-facts.sh" --repo "$repo" --file "$repo/timeout.md" --run-checks --timeout 1 --today 2026-12-02 --json
   end_ts="$(python3 -c 'import time; print(int(time.time()))')"
   elapsed=$((end_ts - start_ts))
   [[ "$LAST_RC" -eq 1 && "$elapsed" -le 3 ]] || { fail_case "$tc" "(a) timeout rc=$LAST_RC elapsed=${elapsed}s"; return; }
@@ -1599,7 +1599,7 @@ EOF
   }
 
   run_capture env PATH="$mock_bin:$PATH" AWS_SECRET_ACCESS_KEY="secret123" API_TOKEN="tok456" \
-    "$MODULE_DEV_DIR/scripts/check-env-facts.sh" --repo "$repo" --file "$repo/envcheck.md" --run-checks --today 2026-12-02 --json
+    "$CROSS_HARNESS_DIR/scripts/check-env-facts.sh" --repo "$repo" --file "$repo/envcheck.md" --run-checks --today 2026-12-02 --json
   [[ "$LAST_RC" -eq 0 ]] || { fail_case "$tc" "(b) env scrub rc=$LAST_RC stdout=$LAST_STDOUT"; return; }
   python3 - "$LAST_STDOUT" <<'PY' || { fail_case "$tc" "(b) env scrub leaked secret"; return; }
 import json, sys
@@ -1629,7 +1629,7 @@ tc_036() {
 - 验证日期：2026-01-01
 EOF
 
-  run_capture env -u MODULE_DEV_ENV_FACTS_FILE "$MODULE_DEV_DIR/scripts/check-env-facts.sh" --repo "$repo" --keyword build --today 2026-12-02 --json
+  run_capture env -u CROSS_HARNESS_ENV_FACTS_FILE "$CROSS_HARNESS_DIR/scripts/check-env-facts.sh" --repo "$repo" --keyword build --today 2026-12-02 --json
   [[ "$LAST_RC" -eq 0 ]] || { fail_case "$tc" "exit $LAST_RC: $LAST_STDERR"; return; }
   if python3 - "$LAST_STDOUT" <<'PY'
 import json, sys
@@ -1667,7 +1667,7 @@ tc_037() {
 - 状态：active
 EOF
 
-  local script="$MODULE_DEV_DIR/scripts/check-env-facts.sh"
+  local script="$CROSS_HARNESS_DIR/scripts/check-env-facts.sh"
   run_capture "$script" --file "$case_tmp/env-facts.md" --today 2026-12-02 --json
   [[ "$LAST_RC" -eq 3 ]] || { fail_case "$tc" "(a) expected exit 3, got $LAST_RC"; return; }
   python3 -c 'import json,sys; d=json.loads(sys.argv[1]); assert d["summary"]["total"]==1 and d["entries"][0]["id"]=="EF-001" and d["entries"][0]["status"]=="STALE"' "$LAST_STDOUT" || {
@@ -1689,24 +1689,24 @@ tc_038() {
   build_g8_pass_task "$task_dir" "2" "1" "STANDARD" "CLOSE"
   printf 'bug_escape_schema_version: 1\n\n## BUG-20261202-01 Ok\n- found_stage: DEV\n' >"$task_dir/08-Bug修复记录.md"
 
-  if [[ -e "$MODULE_DEV_DIR/scripts/render-metrics.sh" ]]; then
+  if [[ -e "$CROSS_HARNESS_DIR/scripts/render-metrics.sh" ]]; then
     fail_case "$tc" "OUT-1 violation: render-metrics.sh exists"
     return
   fi
-  for p in "$MODULE_DEV_DIR/gates" "$MODULE_DEV_DIR/trackers" \
-           "$REPO_ROOT/.module-dev.yaml"; do
+  for p in "$CROSS_HARNESS_DIR/gates" "$CROSS_HARNESS_DIR/trackers" \
+           "$REPO_ROOT/.cross-harness.yaml"; do
     if [[ -e "$p" ]]; then
       fail_case "$tc" "OUT-2 violation: forbidden path $p exists"
       return
     fi
   done
 
-  local resolve_script="$MODULE_DEV_DIR/scripts/resolve-env-facts.sh"
+  local resolve_script="$CROSS_HARNESS_DIR/scripts/resolve-env-facts.sh"
   [[ -f "$resolve_script" ]] || { fail_case "$tc" "missing $resolve_script"; return; }
   if python3 - "$resolve_script" <<'PY'
 import sys
 src = open(sys.argv[1], encoding="utf-8").read()
-for forbidden in ("yaml.safe_load", ".module-dev.yaml", "configparser"):
+for forbidden in ("yaml.safe_load", ".cross-harness.yaml", "configparser"):
     assert forbidden not in src, f"resolve-env-facts.sh contains forbidden config parser token {forbidden}"
 PY
   then
@@ -1716,15 +1716,15 @@ PY
     return
   fi
 
-  # Run scripts and confirm no events.jsonl created anywhere in task_dir or MODULE_DEV_DIR
-  run_capture "$MODULE_DEV_DIR/scripts/validate-gates.sh" "$task_dir"
+  # Run scripts and confirm no events.jsonl created anywhere in task_dir or CROSS_HARNESS_DIR
+  run_capture "$CROSS_HARNESS_DIR/scripts/validate-gates.sh" "$task_dir"
   [[ "$LAST_RC" -eq 0 ]] || { fail_case "$tc" "validate-gates run failed"; return; }
   if [[ -e "$task_dir/evidence/events.jsonl" || -e "$task_dir/events.jsonl" ]]; then
     fail_case "$tc" "OUT-1 violation: events.jsonl created"
     return
   fi
   for s in defect-escape-report.sh check-env-facts.sh resolve-env-facts.sh validate-gates.sh; do
-    if grep -q 'events\.jsonl' "$MODULE_DEV_DIR/scripts/$s"; then
+    if grep -q 'events\.jsonl' "$CROSS_HARNESS_DIR/scripts/$s"; then
       fail_case "$tc" "OUT-1 violation: $s references events.jsonl"
       return
     fi

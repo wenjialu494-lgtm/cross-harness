@@ -5,7 +5,7 @@ description: Use when managing module-sized requirements, splitting or resuming 
 
 # 跨模型工程驾驭生命周期（cross-harness）
 
-选择最轻且安全的流程，严格守住变更范围与用户既有改动，在编辑代码前先完成远端同步，并让验证证据与变更风险成比例。当变更涉及特定技术栈文件时，按目标仓库的 `.module-dev.toml` / `.module-dev.json`（`coding_standards`）或当前活跃技术栈加载对应编码规范 skill。在任何模块设计、功能实现、代码重构或结构评审中，统一遵循 `software-design-principles`（意图优先、语言地道、克制抽象、反过度设计）。
+选择最轻且安全的流程，严格守住变更范围与用户既有改动，在编辑代码前先完成远端同步，并让验证证据与变更风险成比例。当变更涉及特定技术栈文件时，按目标仓库的 `.cross-harness.toml` / `.cross-harness.json`（`coding_standards`）或当前活跃技术栈加载对应编码规范 skill。在任何模块设计、功能实现、代码重构或结构评审中，统一遵循 `software-design-principles`（意图优先、语言地道、克制抽象、反过度设计）。
 
 ## 流程总览
 
@@ -39,7 +39,7 @@ FULL     : [0] 登记定级 → [1] Spec(01需求+04初版用例+03设计+runboo
 1. 读取仓库规范，通过 project-dashboard MCP 定位权威任务记录。
 2. 动手前按下方**定级（Route First #2）**输出 4 行定级卡并记录 `solution_clarity: clear | unclear`（一句话理由）。`unclear` 必须先跑 Probe，结论 `go` 才可实现。
 3. **LIGHT** 走单文件 `task_record.md`，代码/测试仍派子 worker，不启动 Orca 生命周期。LIGHT 执行中任一 `I/L` 题答案翻转 ⇒ 停下重出卡（`templates/**` 的 LIGHT 例外仍遵守核心红线 #3）。
-4. **STANDARD/FULL** 完整阅读对应生命周期文档，从任务档案恢复状态，并在首个实现动作前在任务记录里显式落档**编排后端决策门**（通过 `scripts/runner.sh` 选择编排后端）：(a) `headless`（默认零外部依赖，原生 CLI 非交互执行 + 原生 `git worktree`）；(b) `subagent`（宿主原生子 Agent 派发包）；(c) `t3code`（T3 Code 多端控制面板交接）；(d) 外部可视化插件（如 `cross-harness-orca` 的 `orca` 插件或自定义 `~/.module-dev/runners/<name>.sh`）；或 (e) 单会话直跑及具体原因（不得以“任务小”为由绕过）。用户明确要求 Orca、T3 Code、多 Agent 或独立评审时按要求升级控制。
+4. **STANDARD/FULL** 完整阅读对应生命周期文档，从任务档案恢复状态，并在首个实现动作前在任务记录里显式落档**编排后端决策门**（通过 `scripts/runner.sh` 选择编排后端）：(a) `headless`（默认零外部依赖，原生 CLI 非交互执行 + 原生 `git worktree`）；(b) `subagent`（宿主原生子 Agent 派发包）；(c) `t3code`（T3 Code 多端控制面板交接）；(d) 外部可视化插件（如 `cross-harness-orca` 的 `orca` 插件或自定义 `~/.cross-harness/runners/<name>.sh`）；或 (e) 单会话直跑及具体原因（不得以“任务小”为由绕过）。用户明确要求 Orca、T3 Code、多 Agent 或独立评审时按要求升级控制。
 
 ### 定级（Route First #2）
 
@@ -136,47 +136,47 @@ project-dashboard MCP 是唯一任务事实源（状态、负责人、交付物�
 - `references/acceptance-flow.md`：验收版本 2、当前结果、`ESCALATED`、`evidence.json` 与 `gates.json` 规范
 - `references/model-config.md`：worker 模型配置优先级、预检与降级边界
 - `references/testing-strategy.md`：跨技术栈测试底座与 RED 证据规范
-- `scripts/validate-gates.sh`：Core + Plugin 分层门禁校验引擎（内建 Core：`G4/G6/G7/G8/G9` + `TIER`；可插拔 Plugin：`scripts/gates/*.sh`，内置 `template-render`、`url-contract`、`ddl-crud`、`secret-scan`、`python-pytest`；支持 `--list-gates`、`--plugins <csv|none>`、`.module-dev.toml`/`.module-dev.json` `gates.plugins` 配置、`--strict-escape` 与 opt-in `--emit-events` / `MODULE_DEV_EMIT_EVENTS=1`）
+- `scripts/validate-gates.sh`：Core + Plugin 分层门禁校验引擎（内建 Core：`G4/G6/G7/G8/G9` + `TIER`；可插拔 Plugin：`scripts/gates/*.sh`，内置 `template-render`、`url-contract`、`ddl-crud`、`secret-scan`、`python-pytest`；支持 `--list-gates`、`--plugins <csv|none>`、`.cross-harness.toml`/`.cross-harness.json` `gates.plugins` 配置、`--strict-escape` 与 opt-in `--emit-events` / `CROSS_HARNESS_EMIT_EVENTS=1`）
 - `scripts/emit-event.sh`：零依赖并发安全结构化事件写入器（`schema_version: 1`，写入 `<task_dir>/evidence/events.jsonl` 并自动脱敏）
 - `scripts/defect-escape-report.sh`：跨仓库缺陷逃逸聚合分析脚本（`--json`、`--since`/`--until`、`--repeat-threshold`、`--include-light`）
-- `scripts/resolve-project-config.sh`：零依赖仓库配置 Schema v1 解析与校验器（`.module-dev.toml` 首选 + `.module-dev.json` 兼容回退，`--get` / `--validate` / `--json`）
-- `scripts/init-project.sh`：一键多栈（Python/Java/Node/Go/Rust/混合栈/custom）项目初始化脚手架，生成 `.module-dev.toml`（Python `<3.11` 自动降级 `.module-dev.json`）与白名单闭环 `env-facts.md`
-- `scripts/resolve-env-facts.sh`：通用环境事实清单 7 级路径发现脚本（`--file` > `MODULE_DEV_ENV_FACTS_FILE` > `.module-dev.toml`/`.module-dev.json` `env_facts_path` > 4 候选路径）
+- `scripts/resolve-project-config.sh`：零依赖仓库配置 Schema v1 解析与校验器（`.cross-harness.toml` 首选 + `.cross-harness.json` 兼容回退，`--get` / `--validate` / `--json`）
+- `scripts/init-project.sh`：一键多栈（Python/Java/Node/Go/Rust/混合栈/custom）项目初始化脚手架，生成 `.cross-harness.toml`（Python `<3.11` 自动降级 `.cross-harness.json`）与白名单闭环 `env-facts.md`
+- `scripts/resolve-env-facts.sh`：通用环境事实清单 7 级路径发现脚本（`--file` > `CROSS_HARNESS_ENV_FACTS_FILE` > `.cross-harness.toml`/`.cross-harness.json` `env_facts_path` > 4 候选路径）
 - `scripts/check-env-facts.sh`：环境事实清单防漂移只读巡检脚本（默认静态检查，显式 `--run-checks` 启用白名单只读探针）
 - `scripts/tracker.sh`：统一可插拔任务看板调度入口（内置 `trackers/{mcp-dashboard,github,local}.sh` 适配器；支持 `--list-trackers`、`--tracker <type>`、`--json` 统一信封；老项目无配置自动回退 `mcp-dashboard`）
-- `scripts/runner.sh`：统一可插拔编排后端调度入口（内置 `runners/{headless,t3code,subagent}.sh`，零外部编排依赖；支持 `--list-runners`、`probe`/`dispatch`/`status`、`--runner <name>`、`--runner-dir <dirs>`、`MODULE_DEV_RUNNER_DIR` 与 `~/.module-dev/runners/` 外部插件扩展）
+- `scripts/runner.sh`：统一可插拔编排后端调度入口（内置 `runners/{headless,t3code,subagent}.sh`，零外部编排依赖；支持 `--list-runners`、`probe`/`dispatch`/`status`、`--runner <name>`、`--runner-dir <dirs>`、`CROSS_HARNESS_RUNNER_DIR` 与 `~/.cross-harness/runners/` 外部插件扩展）
 - `templates/`：`light-record.md`、`task_plan.md`、`design.md`、`test-cases.md`、`acceptance-runbook.md`、`plan.md`、`changelog.md`、`bug-log.md`、`env-facts.md`、`index.md`
 
 ## Tracker 适配器
 
 `scripts/tracker.sh` 将任务状态与交付物同步从单一外部看板解耦为可插拔适配器（`scripts/trackers/`）：
 
-- **解析优先级**：`--tracker <type>` > 仓库 `.module-dev.toml`/`.module-dev.json` 的 `tracker.type` > 默认回退 `mcp-dashboard`（无配置老项目 100% 兼容）。
+- **解析优先级**：`--tracker <type>` > 仓库 `.cross-harness.toml`/`.cross-harness.json` 的 `tracker.type` > 默认回退 `mcp-dashboard`（无配置老项目 100% 兼容）。
 - **查看可用适配器**：`scripts/tracker.sh --list-trackers [--json]`（内置 `mcp-dashboard`、`github`、`local`）。
-- **配置示例（`.module-dev.toml`）**：
+- **配置示例（`.cross-harness.toml`）**：
   ```toml
   schema_version = 1
 
   [tracker]
   type = "local"         # mcp-dashboard | github | local
-  path = "state/tasks"   # local 适配器状态目录（缺省 .module-dev/tasks）
+  path = "state/tasks"   # local 适配器状态目录（缺省 .cross-harness/tasks）
   # repo = "owner/repo"  # github 适配器目标仓库
   # workspace_id = 1     # mcp-dashboard 可选工作区提示
   ```
-- **无内部看板仓库闭环**：Python/开源仓库可在 `.module-dev.toml` 选择 `local`（纯本地 `.module-dev/tasks/<task_id>.json` 并发原子写）或 `github`（通过 `gh` CLI 同步 GitHub Issues），并配合 `get` / `update_stage` / `attach_deliverables` / `close` 四动作及 `--json` 统一信封完成阶段同步。
+- **无内部看板仓库闭环**：Python/开源仓库可在 `.cross-harness.toml` 选择 `local`（纯本地 `.cross-harness/tasks/<task_id>.json` 并发原子写）或 `github`（通过 `gh` CLI 同步 GitHub Issues），并配合 `get` / `update_stage` / `attach_deliverables` / `close` 四动作及 `--json` 统一信封完成阶段同步。
 
 ## Runner 编排后端适配器（去中心化 · 零强制依赖）
 
-`scripts/runner.sh` 将子 Agent 派发与运行态隔离从单一客户端解耦为可插拔编排后端（`scripts/runners/` + `~/.module-dev/runners/` + `MODULE_DEV_RUNNER_DIR`）：
+`scripts/runner.sh` 将子 Agent 派发与运行态隔离从单一客户端解耦为可插拔编排后端（`scripts/runners/` + `~/.cross-harness/runners/` + `CROSS_HARNESS_RUNNER_DIR`）：
 
-- **解析优先级**：`--runner <name>` > `MODULE_DEV_RUNNER` > 仓库 `.module-dev.toml`/`.module-dev.json` 的 `runner.type` > 默认回退 `headless`（零外部编排器依赖）。
+- **解析优先级**：`--runner <name>` > `CROSS_HARNESS_RUNNER` > 仓库 `.cross-harness.toml`/`.cross-harness.json` 的 `runner.type` > 默认回退 `headless`（零外部编排器依赖）。
 - **支持的编排后端（全部热插拔，同协议切换）**：
-  - **`orca`（可视化重编排插件 · 完整保留）**：通过依赖倒置由外部插件接入（软链至 `~/.module-dev/runners/orca.sh` 或 `MODULE_DEV_RUNNER_DIR`），保留全部 Orca 终端可视化、`orca-monitor` 监控、跨族互审守卫、Stop Hook 防早停与 Watchdog 监督；本机可通过 `MODULE_DEV_RUNNER=orca` 或 `.module-dev.toml` 中 `runner.type = "orca"` 设为默认。
+  - **`orca`（可视化重编排插件 · 完整保留）**：通过依赖倒置由外部插件接入（软链至 `~/.cross-harness/runners/orca.sh` 或 `CROSS_HARNESS_RUNNER_DIR`），保留全部 Orca 终端可视化、`orca-monitor` 监控、跨族互审守卫、Stop Hook 防早停与 Watchdog 监督；本机可通过 `CROSS_HARNESS_RUNNER=orca` 或 `.cross-harness.toml` 中 `runner.type = "orca"` 设为默认。
   - **`headless`（内置默认 · 零外部依赖便携后端）**：直接调用本机原生 CLI（`codex exec --json` / `claude -p` / `agy -p`）+ 原生 `git worktree`，为只读角色自动注入隔离 `TMPDIR` 与 `PYTHONDONTWRITEBYTECODE=1`，精准采集 Token 与耗时并可选自动追加 `events.jsonl`——适合无 Orca 机器、SSH/CI 与开源用户开箱即用。
   - **`t3code`（内置）**：对接 [T3 Code](https://github.com/pingdotgg/t3code)（`t3` CLI），创建隔离 worktree 与 `.t3code-task.md` 交接包并交由 T3 Code 桌面/Web/移动端多端控制面板执行。
   - **`subagent`（内置）**：零外部 CLI 依赖，输出标准自包含派发 JSON 包，供宿主原生子 Agent 原语直接执行（自动注入盲测/只读守卫）。
-  - **自定义外部插件**：任何可执行 `*.sh` 实现 `probe` / `dispatch` / `status` 三动作并放入 `~/.module-dev/runners/` 或 `MODULE_DEV_RUNNER_DIR` 即可无缝接入。
-- **配置示例（`.module-dev.toml`）**：
+  - **自定义外部插件**：任何可执行 `*.sh` 实现 `probe` / `dispatch` / `status` 三动作并放入 `~/.cross-harness/runners/` 或 `CROSS_HARNESS_RUNNER_DIR` 即可无缝接入。
+- **配置示例（`.cross-harness.toml`）**：
   ```toml
   [runner]
   type = "headless"    # headless | t3code | subagent | orca | <custom>

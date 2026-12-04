@@ -4,8 +4,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-MODULE_DEV_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-REPO_ROOT="$(cd "$MODULE_DEV_DIR/../.." && pwd)"
+CROSS_HARNESS_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+REPO_ROOT="$(cd "$CROSS_HARNESS_DIR/../.." && pwd)"
 
 TMP_ROOT="$(mktemp -d)"
 cleanup() {
@@ -14,10 +14,10 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Hermetic environment: clear MODULE_DEV_* overrides so host settings never leak in.
+# Hermetic environment: clear CROSS_HARNESS_* overrides so host settings never leak in.
 while IFS= read -r v; do
   [[ -z "$v" ]] || unset "$v"
-done < <(env | awk -F= '/^MODULE_DEV_/ {print $1}')
+done < <(env | awk -F= '/^CROSS_HARNESS_/ {print $1}')
 
 # Construct an isolated PATH without `orca` to prove zero Orca dependency.
 ISOLATED_BIN="$TMP_ROOT/isolated-bin"
@@ -475,7 +475,7 @@ tc_006() {
   local task_dir="$TMP_ROOT/$tc/task"
   build_g8_pass_task "$task_dir" "2" "" "STANDARD" "CLOSE" "none"
 
-  unset MODULE_DEV_EMIT_EVENTS || true
+  unset CROSS_HARNESS_EMIT_EVENTS || true
   run_capture "$GATES_SCRIPT" "$task_dir"
   [[ "$LAST_RC" -eq 0 ]] || { fail_case "$tc" "(a) validate-gates failed rc=$LAST_RC out=$LAST_STDOUT err=$LAST_STDERR"; return; }
   [[ ! -e "$task_dir/evidence/events.jsonl" ]] || { fail_case "$tc" "(a) events.jsonl created without opt-in"; return; }
@@ -580,7 +580,7 @@ PY
 
   run_capture "$GATES_SCRIPT" "$task_dir" --emit-events
   [[ "$LAST_RC" -eq 0 ]] || { fail_case "$tc" "(b1) rc=$LAST_RC out=$LAST_STDOUT err=$LAST_STDERR"; return; }
-  run_capture env MODULE_DEV_EMIT_EVENTS=1 "$GATES_SCRIPT" "$task_dir"
+  run_capture env CROSS_HARNESS_EMIT_EVENTS=1 "$GATES_SCRIPT" "$task_dir"
   [[ "$LAST_RC" -eq 0 ]] || { fail_case "$tc" "(b2) rc=$LAST_RC out=$LAST_STDOUT err=$LAST_STDERR"; return; }
 
   python3 - "$task_dir/evidence/events.jsonl" "$head_short" <<'PY'
@@ -696,7 +696,7 @@ tc_028() {
 
   # Stage 1: scan skills/cross-harness/scripts/** (exempting test-phase2.sh itself)
   # Stage 2: scan skills/cross-harness/SKILL.md and references/*.md for hard Orca dependencies
-  if python3 - "$MODULE_DEV_DIR" <<'PY'
+  if python3 - "$CROSS_HARNESS_DIR" <<'PY'
 import os, re, sys
 
 mod_dir = sys.argv[1]
@@ -739,7 +739,7 @@ for p in docs:
     )
 PY
   then
-    pass_case "$tc" "zero reverse dependency in module-dev scripts and docs under orca-free PATH"
+    pass_case "$tc" "zero reverse dependency in cross-harness scripts and docs under orca-free PATH"
   else
     fail_case "$tc" "zero reverse dependency check failed"
   fi
@@ -748,9 +748,9 @@ PY
 tc_029() {
   local tc="TC-029"
   for forbidden in \
-    "$REPO_ROOT/.module-dev.yaml" \
-    "$MODULE_DEV_DIR/gates" \
-    "$MODULE_DEV_DIR/trackers"
+    "$REPO_ROOT/.cross-harness.yaml" \
+    "$CROSS_HARNESS_DIR/gates" \
+    "$CROSS_HARNESS_DIR/trackers"
   do
     if [[ -e "$forbidden" ]]; then
       fail_case "$tc" "OUT-1 forbidden path exists: $forbidden"
@@ -762,7 +762,7 @@ tc_029() {
     if python3 - "$EMIT_SCRIPT" <<'PY'
 import sys
 src = open(sys.argv[1], encoding="utf-8").read()
-for tok in ("tomllib", "yaml.safe_load", ".module-dev.yaml", ".module-dev.toml", ".module-dev.json"):
+for tok in ("tomllib", "yaml.safe_load", ".cross-harness.yaml", ".cross-harness.toml", ".cross-harness.json"):
     assert tok not in src, f"forbidden Phase 3 token in emit-event.sh: {tok}"
 PY
     then

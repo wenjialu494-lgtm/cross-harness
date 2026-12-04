@@ -14,8 +14,8 @@ import statistics
 import sys
 import tempfile
 
-START_MARKER = "<!-- module-dev:auto-events:start -->"
-END_MARKER = "<!-- module-dev:auto-events:end -->"
+START_MARKER = "<!-- cross-harness:auto-events:start -->"
+END_MARKER = "<!-- cross-harness:auto-events:end -->"
 
 EXCLUDE_DIRS = {
     ".git",

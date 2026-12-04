@@ -46,7 +46,7 @@ PY
 tc_02() {
   local repo="$TMP/r2"
   make_repo "$repo"
-  cat >"$repo/.module-dev.toml" <<'EOF'
+  cat >"$repo/.cross-harness.toml" <<'EOF'
 schema_version = 1
 [runner]
 type = "t3code"
@@ -63,7 +63,7 @@ PY
     # Invalid runner.type rejected
     local bad="$TMP/r2-bad"
     make_repo "$bad"
-    printf 'schema_version = 1\n[runner]\ntype = "../escape"\n' >"$bad/.module-dev.toml"
+    printf 'schema_version = 1\n[runner]\ntype = "../escape"\n' >"$bad/.cross-harness.toml"
     set +e
     "$RPC" --repo "$bad" --validate >/dev/null 2>&1
     local rc=$?
@@ -115,7 +115,7 @@ EOF
   printf 'task_id: T999\ncurrent_stage: TEST\n' >"$task_dir/task_plan.md"
 
   local live_out
-  live_out="$(env -i PATH="$fake_bin:$PATH" HOME="$TMP/empty-home" MODULE_DEV_HEADLESS_CODEX_BIN="$fake_bin/fake-codex" \
+  live_out="$(env -i PATH="$fake_bin:$PATH" HOME="$TMP/empty-home" CROSS_HARNESS_HEADLESS_CODEX_BIN="$fake_bin/fake-codex" \
     "$RUNNER" --repo "$repo" --runner headless --json dispatch \
     --role reviewer --provider codex --model test-m --effort medium --spec-file "$spec" --task-dir "$task_dir" --task-id T999 --stage TEST)"
   if python3 - "$live_out" "$task_dir/evidence/events.jsonl" <<'PY'
@@ -149,7 +149,7 @@ EOF
   chmod +x "$fake_bin/fake-t3"
 
   local out
-  out="$(env -i PATH="$fake_bin:$PATH" HOME="$TMP/empty-home" MODULE_DEV_T3_BIN="$fake_bin/fake-t3" \
+  out="$(env -i PATH="$fake_bin:$PATH" HOME="$TMP/empty-home" CROSS_HARNESS_T3_BIN="$fake_bin/fake-t3" \
     "$RUNNER" --repo "$repo" --runner t3code --json dispatch \
     --role implementer --spec-file "$spec" --worktree --task-id T404)"
   if python3 - "$out" <<'PY'
@@ -185,7 +185,7 @@ PY
   then pass_case "TC-RN-05" "subagent blind validator packet verified"; else fail_case "TC-RN-05" "subagent failed: $out"; fi
 }
 
-# TC-RN-06: external pluggable runner discovery via MODULE_DEV_RUNNER_DIR & config precedence
+# TC-RN-06: external pluggable runner discovery via CROSS_HARNESS_RUNNER_DIR & config precedence
 tc_06() {
   local repo="$TMP/r6"
   make_repo "$repo"
@@ -196,10 +196,10 @@ tc_06() {
 printf '{"runner":"custom-ci","available":true,"mode":"external-plugin"}\n'
 EOF
   chmod +x "$ext_dir/custom-ci.sh"
-  printf 'schema_version = 1\n[runner]\ntype = "custom-ci"\n' >"$repo/.module-dev.toml"
+  printf 'schema_version = 1\n[runner]\ntype = "custom-ci"\n' >"$repo/.cross-harness.toml"
 
   local out
-  out="$(env -i PATH="$PATH" HOME="$TMP/empty-home" MODULE_DEV_RUNNER_DIR="$ext_dir" \
+  out="$(env -i PATH="$PATH" HOME="$TMP/empty-home" CROSS_HARNESS_RUNNER_DIR="$ext_dir" \
     "$RUNNER" --repo "$repo" --json probe)"
   if python3 - "$out" <<'PY'
 import json, sys
@@ -207,7 +207,7 @@ d = json.loads(sys.argv[1])
 assert d["runner"] == "custom-ci" and d["runner_source"] == "config"
 assert d["result"]["mode"] == "external-plugin"
 PY
-  then pass_case "TC-RN-06" "external plugin discovery via MODULE_DEV_RUNNER_DIR and .module-dev.toml precedence verified"; else fail_case "TC-RN-06" "external plugin failed: $out"; fi
+  then pass_case "TC-RN-06" "external plugin discovery via CROSS_HARNESS_RUNNER_DIR and .cross-harness.toml precedence verified"; else fail_case "TC-RN-06" "external plugin failed: $out"; fi
 }
 
 tc_01

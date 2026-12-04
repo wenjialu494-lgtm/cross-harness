@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# emit-event.sh — Zero-dependency concurrent-safe structured event writer for module-dev.
+# emit-event.sh — Zero-dependency concurrent-safe structured event writer for cross-harness.
 # Writes compact UTF-8 JSON lines to <task_dir>/evidence/events.jsonl (schema_version: 1).
 # Exit codes: 0=success (empty stdout), 1=I/O error, 2=usage/schema/path-safety error.
 set -euo pipefail

@@ -28,7 +28,7 @@ def die(msg, code=2):
 def emit_event_fail_open(task_dir, event_type, payload=None, **opts_kv):
     if not task_dir:
         return
-    scripts_dir = os.environ.get("MODULE_DEV_SCRIPTS_DIR", "")
+    scripts_dir = os.environ.get("CROSS_HARNESS_SCRIPTS_DIR", "")
     emitter = os.path.join(scripts_dir, "emit-event.sh")
     if not os.path.isfile(emitter) or not os.access(emitter, os.X_OK):
         return
@@ -58,7 +58,7 @@ def emit_event_fail_open(task_dir, event_type, payload=None, **opts_kv):
 
 
 def cli_binary(provider):
-    env_override = os.environ.get(f"MODULE_DEV_HEADLESS_{provider.upper()}_BIN", "").strip()
+    env_override = os.environ.get(f"CROSS_HARNESS_HEADLESS_{provider.upper()}_BIN", "").strip()
     if env_override:
         return env_override
     return {"codex": "codex", "claude": "claude", "antigravity": "agy"}[provider]
@@ -75,7 +75,7 @@ def parse_args(argv):
         die("missing action")
     action = argv[0]
     opts = {
-        "repo": os.environ.get("MODULE_DEV_REPO_ROOT", "."),
+        "repo": os.environ.get("CROSS_HARNESS_REPO_ROOT", "."),
         "role": "implementer",
         "provider": "codex",
         "model": "",
@@ -233,7 +233,7 @@ def prepare_worktree(repo_real, role, task_id, branch_name, dry_run):
     ts = int(time.time())
     safe_task = re.sub(r"[^A-Za-z0-9._-]", "-", task_id or "task")
     branch = branch_name or f"md/{safe_task}-{role}-{ts}"
-    wt_root = os.path.join(repo_real, ".module-dev", "worktrees")
+    wt_root = os.path.join(repo_real, ".cross-harness", "worktrees")
     wt_path = os.path.join(wt_root, f"{safe_task}-{role}-{ts}")
     if dry_run:
         return wt_path, branch, False
@@ -261,7 +261,7 @@ def do_dispatch(opts):
     repo_real = os.path.realpath(opts["repo"])
     readonly = role in READONLY_ROLES
     run_id = f"hl_{int(time.time())}_{os.getpid()}_{role}"
-    worker_tmp_dir = os.path.join(tempfile.gettempdir(), f"module-dev-headless-{run_id}")
+    worker_tmp_dir = os.path.join(tempfile.gettempdir(), f"cross-harness-headless-{run_id}")
 
     work_dir = repo_real
     branch = ""
@@ -270,7 +270,7 @@ def do_dispatch(opts):
         work_dir, branch, wt_created = prepare_worktree(repo_real, role, opts["task_id"], opts["branch"], opts["dry_run"])
 
     cmd = build_cli_command(provider, work_dir, opts["model"], opts["effort"], readonly, worker_tmp_dir)
-    env_additions = {"MODULE_DEV_RUNNER": "headless", "MODULE_DEV_WORKER_ROLE": role}
+    env_additions = {"CROSS_HARNESS_RUNNER": "headless", "CROSS_HARNESS_WORKER_ROLE": role}
     if readonly:
         env_additions["PYTHONDONTWRITEBYTECODE"] = "1"
         env_additions["TMPDIR"] = worker_tmp_dir
@@ -349,8 +349,8 @@ def do_dispatch(opts):
         exit_code=rc, duration_s=duration_sec,
     )
 
-    # Record run state under .module-dev/runs/<run_id>.json
-    runs_dir = os.path.join(repo_real, ".module-dev", "runs")
+    # Record run state under .cross-harness/runs/<run_id>.json
+    runs_dir = os.path.join(repo_real, ".cross-harness", "runs")
     os.makedirs(runs_dir, exist_ok=True)
     record = {
         "runner": "headless",
@@ -382,7 +382,7 @@ def do_dispatch(opts):
 
 def do_status(opts):
     repo_real = os.path.realpath(opts["repo"])
-    runs_dir = os.path.join(repo_real, ".module-dev", "runs")
+    runs_dir = os.path.join(repo_real, ".cross-harness", "runs")
     if opts["run_id"]:
         p = os.path.join(runs_dir, f"{opts['run_id']}.json")
         if not os.path.isfile(p):

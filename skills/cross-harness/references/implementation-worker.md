@@ -3,7 +3,7 @@
 派发前补齐所有方括号占位字段。
 
 ```text
-角色：module-dev 任务 [TASK_ID]、步骤 [CURRENT_STEP] 的实现 worker。
+角色：cross-harness 任务 [TASK_ID]、步骤 [CURRENT_STEP] 的实现 worker。
 
 目标：
 [一句话目标]
@@ -46,7 +46,7 @@
 - 严禁在被分配的 worker worktree 分支之外提交。当本轮派发产出代码/测试改动时，任务书应明确是否需要提交以便合并前验证；若未指定提交步骤，则将改动保留在工作区并标记暂不可清理，供 Supervisor 在清理前提交/应用或保留 worktree。
 - 严禁关闭自身终端、执行 `orca worktree rm`、清理 worktree 或删除 worker 分支；由 Supervisor 回收所需证据并在验证和合并门禁通过后统一清理。
 - 未经主控精确指定单个文件路径时，严禁私自更新生命周期档案。
-- 严禁创建过程文档产物——包括任务记录、设计文档、评审归档或任何 module-dev / brainstorming 流程文件。任务登记与生命周期留证是主控的职责；本任务书覆盖常驻 `CLAUDE.md`/`AGENTS.md`/skill 中的同类流程要求。你的唯一产出是范围内的代码/测试改动与下方完成汇报。
+- 严禁创建过程文档产物——包括任务记录、设计文档、评审归档或任何 cross-harness / brainstorming 流程文件。任务登记与生命周期留证是主控的职责；本任务书覆盖常驻 `CLAUDE.md`/`AGENTS.md`/skill 中的同类流程要求。你的唯一产出是范围内的代码/测试改动与下方完成汇报。
 - 严禁在没有精确命令执行结果的情况下宣称完成。
 
 完成汇报：

@@ -10,8 +10,8 @@ if ! command -v python3 >/dev/null 2>&1 || ! python3 -c 'import sys; sys.exit(0 
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-MODULE_DEV_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-REPO_ROOT="$(cd "$MODULE_DEV_DIR/../.." && pwd)"
+CROSS_HARNESS_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+REPO_ROOT="$(cd "$CROSS_HARNESS_DIR/../.." && pwd)"
 
 TMP_ROOT="$(mktemp -d)"
 cleanup() {
@@ -20,10 +20,10 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Hermetic environment: clear MODULE_DEV_* overrides so host settings never leak in.
+# Hermetic environment: clear CROSS_HARNESS_* overrides so host settings never leak in.
 while IFS= read -r v; do
   [[ -z "$v" ]] || unset "$v"
-done < <(env | awk -F= '/^MODULE_DEV_/ {print $1}')
+done < <(env | awk -F= '/^CROSS_HARNESS_/ {print $1}')
 
 # Construct an isolated PATH without `orca` (or mvn/pnpm/cargo) to prove zero Orca dependency.
 ISOLATED_BIN="$TMP_ROOT/isolated-bin"
@@ -42,10 +42,10 @@ LAST_STDOUT=""
 LAST_STDERR=""
 LAST_STDOUT_BYTES=0
 
-RPC_SCRIPT="$MODULE_DEV_DIR/scripts/resolve-project-config.sh"
-REF_SCRIPT="$MODULE_DEV_DIR/scripts/resolve-env-facts.sh"
-INIT_SCRIPT="$MODULE_DEV_DIR/scripts/init-project.sh"
-CEF_SCRIPT="$MODULE_DEV_DIR/scripts/check-env-facts.sh"
+RPC_SCRIPT="$CROSS_HARNESS_DIR/scripts/resolve-project-config.sh"
+REF_SCRIPT="$CROSS_HARNESS_DIR/scripts/resolve-env-facts.sh"
+INIT_SCRIPT="$CROSS_HARNESS_DIR/scripts/init-project.sh"
+CEF_SCRIPT="$CROSS_HARNESS_DIR/scripts/check-env-facts.sh"
 
 pass_case() {
   local tc="$1" msg="$2"
@@ -89,14 +89,14 @@ tc_001() {
 
   [[ -x "$RPC_SCRIPT" ]] || { fail_case "$tc" "missing executable $RPC_SCRIPT"; return; }
 
-  cat >"$repo_toml/.module-dev.toml" <<'EOF'
+  cat >"$repo_toml/.cross-harness.toml" <<'EOF'
 # Leading comment
 schema_version = 1 # inline comment
 project = "toml-proj"
 stack = ["python-pytest"] # stack comment
 EOF
 
-  cat >"$repo_json/.module-dev.json" <<'EOF'
+  cat >"$repo_json/.cross-harness.json" <<'EOF'
 {
   "schema_version": 1,
   "project": "json-proj",
@@ -104,11 +104,11 @@ EOF
 }
 EOF
 
-  cat >"$repo_both/.module-dev.toml" <<'EOF'
+  cat >"$repo_both/.cross-harness.toml" <<'EOF'
 schema_version = 1
 project = "from-toml"
 EOF
-  cat >"$repo_both/.module-dev.json" <<'EOF'
+  cat >"$repo_both/.cross-harness.json" <<'EOF'
 {
   "schema_version": 1,
   "project": "from-json"
@@ -148,7 +148,7 @@ PY
   # (c) Both exist -> TOML wins, WARN on stderr, stdout pure JSON
   run_capture "$RPC_SCRIPT" --repo "$repo_both" --json
   [[ "$LAST_RC" -eq 0 ]] || { fail_case "$tc" "(c) exit $LAST_RC: $LAST_STDERR"; return; }
-  [[ "$LAST_STDERR" == *"WARN:"* && "$LAST_STDERR" == *".module-dev.toml"* && "$LAST_STDERR" == *".module-dev.json"* ]] || {
+  [[ "$LAST_STDERR" == *"WARN:"* && "$LAST_STDERR" == *".cross-harness.toml"* && "$LAST_STDERR" == *".cross-harness.json"* ]] || {
     fail_case "$tc" "(c) missing coexistence WARN on stderr: $LAST_STDERR"; return
   }
   python3 - "$LAST_STDOUT" <<'PY' || { fail_case "$tc" "(c) stdout not pure JSON or wrong project: $LAST_STDOUT"; return; }
@@ -158,8 +158,8 @@ assert d["source"] == "toml" and d["format"] == "toml"
 assert d["config"]["project"] == "from-toml"
 PY
 
-  # (d) --file > MODULE_DEV_CONFIG_FILE > .module-dev.toml
-  run_capture env MODULE_DEV_CONFIG_FILE="$case_tmp/ext/env.json" "$RPC_SCRIPT" --repo "$repo_both" --json
+  # (d) --file > CROSS_HARNESS_CONFIG_FILE > .cross-harness.toml
+  run_capture env CROSS_HARNESS_CONFIG_FILE="$case_tmp/ext/env.json" "$RPC_SCRIPT" --repo "$repo_both" --json
   [[ "$LAST_RC" -eq 0 ]] || { fail_case "$tc" "(d1) env override exit $LAST_RC: $LAST_STDERR"; return; }
   python3 - "$LAST_STDOUT" <<'PY' || { fail_case "$tc" "(d1) env override mismatch: $LAST_STDOUT"; return; }
 import json, sys
@@ -167,7 +167,7 @@ d = json.loads(sys.argv[1])
 assert d["source"] == "env" and d["config"]["project"] == "from-env"
 PY
 
-  run_capture env MODULE_DEV_CONFIG_FILE="$case_tmp/ext/env.json" "$RPC_SCRIPT" --repo "$repo_both" --file "$case_tmp/ext/cli.toml" --json
+  run_capture env CROSS_HARNESS_CONFIG_FILE="$case_tmp/ext/env.json" "$RPC_SCRIPT" --repo "$repo_both" --file "$case_tmp/ext/cli.toml" --json
   [[ "$LAST_RC" -eq 0 ]] || { fail_case "$tc" "(d2) cli override exit $LAST_RC: $LAST_STDERR"; return; }
   python3 - "$LAST_STDOUT" <<'PY' || { fail_case "$tc" "(d2) cli override mismatch: $LAST_STDOUT"; return; }
 import json, sys
@@ -189,20 +189,20 @@ tc_002() {
 
   [[ -x "$RPC_SCRIPT" ]] || { fail_case "$tc" "missing executable $RPC_SCRIPT"; return; }
 
-  printf 'schema_version = 1\nproject = "p1"\n' >"$repo_toml/.module-dev.toml"
-  printf '{"schema_version": 1, "project": "p2"}\n' >"$repo_json/.module-dev.json"
-  printf 'schema_version: 1\n' >"$case_tmp/.module-dev.yaml"
+  printf 'schema_version = 1\nproject = "p1"\n' >"$repo_toml/.cross-harness.toml"
+  printf '{"schema_version": 1, "project": "p2"}\n' >"$repo_json/.cross-harness.json"
+  printf 'schema_version: 1\n' >"$case_tmp/.cross-harness.yaml"
 
-  # (a) Missing tomllib + .module-dev.toml -> exit 2, empty stdout, clear upgrade/json hint
+  # (a) Missing tomllib + .cross-harness.toml -> exit 2, empty stdout, clear upgrade/json hint
   run_capture env PYTHONPATH="$no_toml_py" "$RPC_SCRIPT" --repo "$repo_toml" --json
   [[ "$LAST_RC" -eq 2 && "$LAST_STDOUT_BYTES" -eq 0 ]] || {
     fail_case "$tc" "(a) expected exit 2 empty stdout, got rc=$LAST_RC bytes=$LAST_STDOUT_BYTES stderr=$LAST_STDERR"; return
   }
-  [[ "$LAST_STDERR" == *"tomllib"* && ( "$LAST_STDERR" == *"3.11"* || "$LAST_STDERR" == *".module-dev.json"* ) ]] || {
+  [[ "$LAST_STDERR" == *"tomllib"* && ( "$LAST_STDERR" == *"3.11"* || "$LAST_STDERR" == *".cross-harness.json"* ) ]] || {
     fail_case "$tc" "(a) stderr missing actionable hint: $LAST_STDERR"; return
   }
 
-  # (b) Missing tomllib + .module-dev.json -> exit 0
+  # (b) Missing tomllib + .cross-harness.json -> exit 0
   run_capture env PYTHONPATH="$no_toml_py" "$RPC_SCRIPT" --repo "$repo_json" --json
   [[ "$LAST_RC" -eq 0 ]] || { fail_case "$tc" "(b) expected exit 0 for JSON fallback, got $LAST_RC: $LAST_STDERR"; return; }
   python3 - "$LAST_STDOUT" <<'PY' || { fail_case "$tc" "(b) JSON mismatch: $LAST_STDOUT"; return; }
@@ -212,7 +212,7 @@ assert d["source"] == "json" and d["config"]["project"] == "p2"
 PY
 
   # (c) Reject .yaml -> exit 2, empty stdout
-  run_capture "$RPC_SCRIPT" --repo "$repo_json" --file "$case_tmp/.module-dev.yaml" --json
+  run_capture "$RPC_SCRIPT" --repo "$repo_json" --file "$case_tmp/.cross-harness.yaml" --json
   [[ "$LAST_RC" -eq 2 && "$LAST_STDOUT_BYTES" -eq 0 && -n "$LAST_STDERR" ]] || {
     fail_case "$tc" "(c) expected exit 2 empty stdout for .yaml, got rc=$LAST_RC bytes=$LAST_STDOUT_BYTES"; return
   }
@@ -229,8 +229,8 @@ tc_003() {
 
   [[ -x "$RPC_SCRIPT" ]] || { fail_case "$tc" "missing executable $RPC_SCRIPT"; return; }
 
-  printf 'schema_version = 1\n' >"$repo_min/.module-dev.toml"
-  cat >"$repo_full/.module-dev.toml" <<'EOF'
+  printf 'schema_version = 1\n' >"$repo_min/.cross-harness.toml"
+  cat >"$repo_full/.cross-harness.toml" <<'EOF'
 schema_version = 1
 project = "full-app"
 stack = ["python-uv", "node-pnpm"]
@@ -308,7 +308,7 @@ tc_004() {
     local name="$1" content="$2"
     local repo="$case_tmp/t_$name"
     mkdir -p "$repo"
-    printf '%s\n' "$content" >"$repo/.module-dev.toml"
+    printf '%s\n' "$content" >"$repo/.cross-harness.toml"
     run_capture "$RPC_SCRIPT" --repo "$repo" --json
     [[ "$LAST_RC" -eq 2 && "$LAST_STDOUT_BYTES" -eq 0 && -n "$LAST_STDERR" ]] || {
       fail_case "$tc" "invalid toml ($name) rc=$LAST_RC bytes=$LAST_STDOUT_BYTES stderr=$LAST_STDERR"
@@ -320,7 +320,7 @@ tc_004() {
     local name="$1" content="$2"
     local repo="$case_tmp/j_$name"
     mkdir -p "$repo"
-    printf '%s\n' "$content" >"$repo/.module-dev.json"
+    printf '%s\n' "$content" >"$repo/.cross-harness.json"
     run_capture "$RPC_SCRIPT" --repo "$repo" --json
     [[ "$LAST_RC" -eq 2 && "$LAST_STDOUT_BYTES" -eq 0 && -n "$LAST_STDERR" ]] || {
       fail_case "$tc" "invalid json ($name) rc=$LAST_RC bytes=$LAST_STDOUT_BYTES stderr=$LAST_STDERR"
@@ -353,7 +353,7 @@ tc_005() {
 
   [[ -x "$RPC_SCRIPT" ]] || { fail_case "$tc" "missing executable $RPC_SCRIPT"; return; }
 
-  cat >"$repo/.module-dev.toml" <<'EOF'
+  cat >"$repo/.cross-harness.toml" <<'EOF'
 schema_version = 1
 project = "cli-demo"
 stack = ["python-pytest", "node-pnpm"]
@@ -404,7 +404,7 @@ PY
   run_capture "$RPC_SCRIPT" --repo "$empty_repo" --file "$case_tmp/missing.toml" --json
   [[ "$LAST_RC" -eq 2 && "$LAST_STDOUT_BYTES" -eq 0 ]] || { fail_case "$tc" "missing --file must exit 2 empty stdout"; return; }
 
-  run_capture env MODULE_DEV_CONFIG_FILE="$case_tmp/missing.toml" "$RPC_SCRIPT" --repo "$empty_repo" --json
+  run_capture env CROSS_HARNESS_CONFIG_FILE="$case_tmp/missing.toml" "$RPC_SCRIPT" --repo "$empty_repo" --json
   [[ "$LAST_RC" -eq 2 && "$LAST_STDOUT_BYTES" -eq 0 ]] || { fail_case "$tc" "missing env file must exit 2 empty stdout"; return; }
 
   pass_case "$tc" "CLI --get/--validate/--help, default fallback, and explicit-missing contracts verified"
@@ -423,7 +423,7 @@ tc_006() {
     i=$((i + 1))
     local repo="$case_tmp/r$i"
     mkdir -p "$repo"
-    printf 'schema_version = 1\nenv_facts_path = "%s"\n' "$bad_path" >"$repo/.module-dev.toml"
+    printf 'schema_version = 1\nenv_facts_path = "%s"\n' "$bad_path" >"$repo/.cross-harness.toml"
     run_capture "$RPC_SCRIPT" --repo "$repo" --json
     [[ "$LAST_RC" -eq 2 && "$LAST_STDOUT_BYTES" -eq 0 && -n "$LAST_STDERR" ]] || {
       fail_case "$tc" "attack '$bad_path' rc=$LAST_RC bytes=$LAST_STDOUT_BYTES"; return
@@ -434,7 +434,7 @@ tc_006() {
   local repo_sym="$case_tmp/r_sym"
   mkdir -p "$repo_sym/docs"
   ln -s "../../outside-nonexistent.md" "$repo_sym/docs/link.md"
-  printf 'schema_version = 1\nenv_facts_path = "docs/link.md"\n' >"$repo_sym/.module-dev.toml"
+  printf 'schema_version = 1\nenv_facts_path = "docs/link.md"\n' >"$repo_sym/.cross-harness.toml"
   run_capture "$RPC_SCRIPT" --repo "$repo_sym" --json
   [[ "$LAST_RC" -eq 2 && "$LAST_STDOUT_BYTES" -eq 0 && -n "$LAST_STDERR" ]] || {
     fail_case "$tc" "symlink escape rc=$LAST_RC bytes=$LAST_STDOUT_BYTES"; return
@@ -443,7 +443,7 @@ tc_006() {
   # (e) Null byte in JSON
   local repo_null="$case_tmp/r_null"
   mkdir -p "$repo_null"
-  printf '{"schema_version": 1, "env_facts_path": "docs/a\\u0000b.md"}\n' >"$repo_null/.module-dev.json"
+  printf '{"schema_version": 1, "env_facts_path": "docs/a\\u0000b.md"}\n' >"$repo_null/.cross-harness.json"
   run_capture "$RPC_SCRIPT" --repo "$repo_null" --json
   [[ "$LAST_RC" -eq 2 && "$LAST_STDOUT_BYTES" -eq 0 && -n "$LAST_STDERR" ]] || {
     fail_case "$tc" "null byte attack rc=$LAST_RC bytes=$LAST_STDOUT_BYTES"; return
@@ -465,7 +465,7 @@ tc_007() {
   printf '# env\n' >"$repo/custom/env.md"
   printf '# cli\n' >"$repo/custom/cli.md"
 
-  printf 'schema_version = 1\nenv_facts_path = "docs/cfg-facts.md"\n' >"$repo/.module-dev.toml"
+  printf 'schema_version = 1\nenv_facts_path = "docs/cfg-facts.md"\n' >"$repo/.cross-harness.toml"
 
   check_lvl() {
     local exp_src="$1" exp_rel="$2"
@@ -485,12 +485,12 @@ PY
     fi
   }
 
-  check_lvl "cli" "custom/cli.md" env MODULE_DEV_ENV_FACTS_FILE="custom/env.md" "$REF_SCRIPT" --repo "$repo" --file "custom/cli.md" --json || return 0
-  check_lvl "env" "custom/env.md" env MODULE_DEV_ENV_FACTS_FILE="custom/env.md" "$REF_SCRIPT" --repo "$repo" --json || return 0
+  check_lvl "cli" "custom/cli.md" env CROSS_HARNESS_ENV_FACTS_FILE="custom/env.md" "$REF_SCRIPT" --repo "$repo" --file "custom/cli.md" --json || return 0
+  check_lvl "env" "custom/env.md" env CROSS_HARNESS_ENV_FACTS_FILE="custom/env.md" "$REF_SCRIPT" --repo "$repo" --json || return 0
   check_lvl "config" "docs/cfg-facts.md" "$REF_SCRIPT" --repo "$repo" --json || return 0
 
   # Omit env_facts_path in config -> fall through to level 4..7
-  printf 'schema_version = 1\n' >"$repo/.module-dev.toml"
+  printf 'schema_version = 1\n' >"$repo/.cross-harness.toml"
   check_lvl "legacy_02document" "02document/环境事实清单.md" "$REF_SCRIPT" --repo "$repo" --json || return 0
   rm "$repo/02document/环境事实清单.md"
   check_lvl "docs_zh" "docs/环境事实清单.md" "$REF_SCRIPT" --repo "$repo" --json || return 0
@@ -518,10 +518,10 @@ tc_008() {
   printf '# legacy\n' >"$repo_esc/02document/环境事实清单.md"
   printf '# legacy\n' >"$repo_old/02document/环境事实清单.md"
 
-  printf 'schema_version = 1\nenv_facts_path = "docs/missing.md"\n' >"$repo_miss/.module-dev.toml"
-  printf 'schema_version = 1\nenv_facts_path = "docs"\n' >"$repo_dir/.module-dev.toml"
-  printf 'schema_version = 2\n' >"$repo_bad/.module-dev.toml"
-  printf 'schema_version = 1\nenv_facts_path = "../outside.md"\n' >"$repo_esc/.module-dev.toml"
+  printf 'schema_version = 1\nenv_facts_path = "docs/missing.md"\n' >"$repo_miss/.cross-harness.toml"
+  printf 'schema_version = 1\nenv_facts_path = "docs"\n' >"$repo_dir/.cross-harness.toml"
+  printf 'schema_version = 2\n' >"$repo_bad/.cross-harness.toml"
+  printf 'schema_version = 1\nenv_facts_path = "../outside.md"\n' >"$repo_esc/.cross-harness.toml"
 
   # (a1) configured missing file -> exit 1, source=config, no fallback
   run_capture "$REF_SCRIPT" --repo "$repo_miss" --json
@@ -581,20 +581,20 @@ tc_009() {
   # (a) --dry-run writes zero files
   run_capture "$INIT_SCRIPT" --repo "$repo_dry" --dry-run --json
   [[ "$LAST_RC" -eq 0 ]] || { fail_case "$tc" "(a) dry-run rc=$LAST_RC stderr=$LAST_STDERR"; return; }
-  [[ ! -e "$repo_dry/.module-dev.toml" && ! -e "$repo_dry/docs" ]] || {
+  [[ ! -e "$repo_dry/.cross-harness.toml" && ! -e "$repo_dry/docs" ]] || {
     fail_case "$tc" "(a) dry-run wrote files to disk"; return
   }
 
   # (b) default does not overwrite existing files
-  printf 'schema_version = 1\nproject = "custom-keep"\n' >"$repo_keep/.module-dev.toml"
+  printf 'schema_version = 1\nproject = "custom-keep"\n' >"$repo_keep/.cross-harness.toml"
   printf '# custom-keep-facts\n' >"$repo_keep/docs/env-facts.md"
-  printf 'schema_version = 1\nproject = "custom-keep"\n' >"$repo_force/.module-dev.toml"
+  printf 'schema_version = 1\nproject = "custom-keep"\n' >"$repo_force/.cross-harness.toml"
   printf '# custom-keep-facts\n' >"$repo_force/docs/env-facts.md"
 
   run_capture "$INIT_SCRIPT" --repo "$repo_keep" --json
   [[ "$LAST_RC" -eq 0 ]] || { fail_case "$tc" "(b) rc=$LAST_RC stderr=$LAST_STDERR"; return; }
-  [[ "$(cat "$repo_keep/.module-dev.toml")" == $'schema_version = 1\nproject = "custom-keep"' ]] || {
-    fail_case "$tc" "(b) overwrote existing .module-dev.toml"; return
+  [[ "$(cat "$repo_keep/.cross-harness.toml")" == $'schema_version = 1\nproject = "custom-keep"' ]] || {
+    fail_case "$tc" "(b) overwrote existing .cross-harness.toml"; return
   }
   [[ "$(cat "$repo_keep/docs/env-facts.md")" == "# custom-keep-facts" ]] || {
     fail_case "$tc" "(b) overwrote existing env-facts.md"; return
@@ -646,8 +646,8 @@ PY
   [[ "$LAST_RC" -eq 0 && "$LAST_STDERR" == *"WARN:"* ]] || {
     fail_case "$tc" "(e2) default fallback rc=$LAST_RC stderr=$LAST_STDERR"; return
   }
-  [[ -f "$repo_fb/.module-dev.json" && ! -e "$repo_fb/.module-dev.toml" ]] || {
-    fail_case "$tc" "(e2) expected .module-dev.json only"; return
+  [[ -f "$repo_fb/.cross-harness.json" && ! -e "$repo_fb/.cross-harness.toml" ]] || {
+    fail_case "$tc" "(e2) expected .cross-harness.json only"; return
   }
   python3 - "$LAST_STDOUT" <<'PY' || { fail_case "$tc" "(e2) json fallback fields: $LAST_STDOUT"; return; }
 import json, sys
@@ -754,7 +754,7 @@ EOF
 
   # Test Java Maven with JSON + github tracker + custom env-facts-path
   run_capture "$INIT_SCRIPT" --repo "$r_mvn" --format json --tracker github --env-facts-path "custom/facts.md" --json
-  [[ "$LAST_RC" -eq 0 && -f "$r_mvn/.module-dev.json" && -f "$r_mvn/custom/facts.md" ]] || {
+  [[ "$LAST_RC" -eq 0 && -f "$r_mvn/.cross-harness.json" && -f "$r_mvn/custom/facts.md" ]] || {
     fail_case "$tc" "java_mvn init failed rc=$LAST_RC stderr=$LAST_STDERR"; return
   }
   run_capture "$RPC_SCRIPT" --repo "$r_mvn" --validate
@@ -919,9 +919,9 @@ PY
 
 tc_014() {
   local tc="TC-014"
-  local f1="$MODULE_DEV_DIR/SKILL.md"
-  local f2="$MODULE_DEV_DIR/references/standard-full-lifecycle.md"
-  local f3="$MODULE_DEV_DIR/adapters/orca/README.md"
+  local f1="$CROSS_HARNESS_DIR/SKILL.md"
+  local f2="$CROSS_HARNESS_DIR/references/standard-full-lifecycle.md"
+  local f3="$CROSS_HARNESS_DIR/adapters/orca/README.md"
 
   if python3 - "$f1" "$f2" "$f3" <<'PY'
 import sys
@@ -932,7 +932,7 @@ s3 = open(sys.argv[3], encoding="utf-8").read()
 # Hardcoded java-dev removal checks
 assert "Read `java-dev` when Java/Spring/MyBatis files are in scope" not in s1
 assert "Read java-dev when Java/Spring/MyBatis files are in scope" not in s1
-assert "coding_standards" in s1 and ".module-dev.toml" in s1
+assert "coding_standards" in s1 and ".cross-harness.toml" in s1
 assert "resolve-project-config.sh" in s1 and "init-project.sh" in s1
 # Preserve Phase 1 & 2 keywords
 assert "templates/" in s1 and "env-facts.md" in s1, "cross-harness/SKILL.md missing templates/env-facts.md"
@@ -941,7 +941,7 @@ for kw in ("defect-escape-report.sh", "resolve-env-facts.sh",
     assert kw in s1, f"cross-harness/SKILL.md missing preserved keyword: {kw}"
 
 # standard-full-lifecycle.md
-assert "init-project.sh" in s2 and ".module-dev.toml" in s2
+assert "init-project.sh" in s2 and ".cross-harness.toml" in s2
 assert "Model/Mapper" not in s2 and "Model/Schema" in s2
 assert "commands.build" in s2
 for kw in ("resolve-env-facts.sh", "check-env-facts.sh", "G9", "bug_escape_schema_version: 1",
@@ -953,7 +953,7 @@ assert "read `java-dev` when Java/Spring/MyBatis is in scope" not in s3
 assert "read java-dev when Java/Spring/MyBatis is in scope" not in s3
 assert "coding_standards" in s3 and "resolve-project-config.sh" in s3
 for kw in ("resolve-env-facts.sh", "check-env-facts.sh", "render-metrics.sh", "render-log",
-           "metrics", "--task-dir", "MODULE_DEV_TASK_DIR", "不再手工抄录"):
+           "metrics", "--task-dir", "CROSS_HARNESS_TASK_DIR", "不再手工抄录"):
     assert kw in s3, f"cross-harness-orca/SKILL.md missing preserved keyword: {kw}"
 assert "直接重新读取项目当前 `02document/环境事实清单.md`" not in s3
 assert "直接重新读取项目当前 02document/环境事实清单.md" not in s3
@@ -993,7 +993,7 @@ EOF
   }
 
   # Stage 1 & Stage 2 zero reverse dependency static scan
-  if python3 - "$MODULE_DEV_DIR" <<'PY'
+  if python3 - "$CROSS_HARNESS_DIR" <<'PY'
 import os, re, sys
 
 mod_dir = sys.argv[1]
@@ -1036,8 +1036,8 @@ PY
 tc_017() {
   local tc="TC-017"
   for forbidden in \
-    "$MODULE_DEV_DIR/gates" \
-    "$MODULE_DEV_DIR/trackers"
+    "$CROSS_HARNESS_DIR/gates" \
+    "$CROSS_HARNESS_DIR/trackers"
   do
     if [[ -e "$forbidden" ]]; then
       fail_case "$tc" "OUT-1/OUT-2 violation: forbidden path exists: $forbidden"

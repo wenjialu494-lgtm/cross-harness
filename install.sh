@@ -19,9 +19,9 @@ for target in "${TARGETS[@]}"; do
   done
 done
 
-mkdir -p "$HOME/.module-dev/runners"
-ln -sfn "$REPO_DIR/skills/cross-harness/adapters/orca/scripts/runners/orca.sh" "$HOME/.module-dev/runners/orca.sh"
-echo "Linked $HOME/.module-dev/runners/orca.sh"
+mkdir -p "$HOME/.cross-harness/runners"
+ln -sfn "$REPO_DIR/skills/cross-harness/adapters/orca/scripts/runners/orca.sh" "$HOME/.cross-harness/runners/orca.sh"
+echo "Linked $HOME/.cross-harness/runners/orca.sh"
 
 echo ""
 echo "Cross-Harness installed successfully (2 skills: cross-harness, software-design-principles)!"

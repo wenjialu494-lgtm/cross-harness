@@ -19,8 +19,8 @@
 ## 三层监督机制
 
 0. **CLI 原生双层 Stop Hook（`scripts/worker-stop-hook.sh`，“停止任务前必发消息”）**：
-   - 由 `create-workers.sh` 自动装配（Codex 使用独立 `CODEX_HOME/hooks.json`；Claude 使用临时 `--settings` JSON，绝不碰 `~/.claude/settings.json` 或 `~/.codex/hooks.json`；Antigravity 使用全局命名 hook `cross-harness-orca-worker`，受 `ORCA_MODULE_DEV_WORKER=1` 隔离），并由 `dispatch-task.sh` 在 `${ORCA_WORKER_GUARD_DIR:-/tmp/orca-worker-guard}` 下写入单 worker 守卫状态 JSON。
-   - **与人工会话 100% 隔离**：首先检查 `ORCA_MODULE_DEV_WORKER=1`；人工/非 worker 会话立即输出 `{}` 并返回 `0`。
+   - 由 `create-workers.sh` 自动装配（Codex 使用独立 `CODEX_HOME/hooks.json`；Claude 使用临时 `--settings` JSON，绝不碰 `~/.claude/settings.json` 或 `~/.codex/hooks.json`；Antigravity 使用全局命名 hook `cross-harness-orca-worker`，受 `ORCA_CROSS_HARNESS_WORKER=1` 隔离），并由 `dispatch-task.sh` 在 `${ORCA_WORKER_GUARD_DIR:-/tmp/orca-worker-guard}` 下写入单 worker 守卫状态 JSON。
+   - **与人工会话 100% 隔离**：首先检查 `ORCA_CROSS_HARNESS_WORKER=1`；人工/非 worker 会话立即输出 `{}` 并返回 `0`。
    - **只读核验 Orca 状态**：仅通过 `orca orchestration check [--run <runId>] --all --json`、`inbox` 与 `task-list` 只读查询（绝不执行 `--ack` 或裸 `check`）。若已检测到 `worker_done`/`escalation`/`question` 或任务进入终态，则自动清理守卫文件并返回 `0`（`{}`）。
    - **自动拦停 + 确定性升级**：前 2 次过早停止（`ORCA_STOP_HOOK_MAX_NUDGES=2`）自动返回 `{"decision":"block","reason":...}` 迫使 CLI 立刻续跑；到达上限（或命中 `401 Unauthorized`、`context_length_exceeded`、`maximum context length`、`workspace path restrictions` 等硬错误时立即触发）由 Hook 确定性向 Orca 发送携带 `taskId` 与末条消息摘录的 `escalation`，标记 `escalated: true` 后返回 `0`（`{}`）。即便遇到服务端重启或工具调用丢失，也不会出现静默停止。
 1. **事件驱动完成 + 防早停监护（主链路）**：派发后必须在同一回合立即后台挂起 `scripts/dispatch-watch.sh [--no-watchdog] <dispatch_id> <task_id> [spec_file]`（退出码：`0` = 收到事件/任务终态，`2` = 超时，`3` = 启动门失败，`4` = 硬错误立即退出，`5` = 自动催促耗尽）。

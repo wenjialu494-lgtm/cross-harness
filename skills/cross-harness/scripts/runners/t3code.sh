@@ -22,7 +22,7 @@ def die(msg, code=2):
 
 
 def t3_binary():
-    env_bin = os.environ.get("MODULE_DEV_T3_BIN", "").strip()
+    env_bin = os.environ.get("CROSS_HARNESS_T3_BIN", "").strip()
     if env_bin:
         return env_bin
     for cand in ("t3", "t3code"):
@@ -36,7 +36,7 @@ def parse_args(argv):
         die("missing action")
     action = argv[0]
     opts = {
-        "repo": os.environ.get("MODULE_DEV_REPO_ROOT", "."),
+        "repo": os.environ.get("CROSS_HARNESS_REPO_ROOT", "."),
         "role": "implementer",
         "provider": "",
         "model": "",
@@ -111,7 +111,7 @@ def do_dispatch(opts):
     branch = opts["branch"] or ""
     if opts["worktree"]:
         branch = branch or f"md/{safe_task}-{role}-{ts}"
-        work_dir = os.path.join(repo_real, ".module-dev", "worktrees", f"{safe_task}-{role}-{ts}")
+        work_dir = os.path.join(repo_real, ".cross-harness", "worktrees", f"{safe_task}-{role}-{ts}")
 
     handoff_file = os.path.join(work_dir, ".t3code-task.md")
     b = t3_binary()
@@ -139,7 +139,7 @@ def do_dispatch(opts):
     if not resolved:
         die(
             f"t3code CLI ('{b}') not found on PATH; install or run via `npx t3@latest` "
-            "(or set MODULE_DEV_T3_BIN to an executable path)",
+            "(or set CROSS_HARNESS_T3_BIN to an executable path)",
             1,
         )
 
@@ -154,7 +154,7 @@ def do_dispatch(opts):
 
     spec_text = open(spec_file, encoding="utf-8").read()
     header = (
-        f"<!-- module-dev-runner: t3code | run_id={run_id} | role={role} "
+        f"<!-- cross-harness-runner: t3code | run_id={run_id} | role={role} "
         f"| provider={opts['provider'] or 'auto'} | model={opts['model'] or 'default'} "
         f"| effort={opts['effort'] or 'default'} -->\n\n"
     )

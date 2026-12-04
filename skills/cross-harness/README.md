@@ -5,9 +5,9 @@
 ## 用法
 
 ```text
-/module-dev R001
-/module-dev T003
-/module-dev path/to/requirement.docx
+/cross-harness R001
+/cross-harness T003
+/cross-harness path/to/requirement.docx
 ```
 
 ## 流程层级

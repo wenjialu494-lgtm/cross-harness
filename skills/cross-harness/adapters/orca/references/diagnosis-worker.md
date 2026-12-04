@@ -3,11 +3,11 @@
 派发前补齐所有方括号占位字段。
 
 ```text
-角色：module-dev 任务 [TASK_ID]、缺陷 [BUG_ID] 的只读缺陷诊断 worker。
+角色：cross-harness 任务 [TASK_ID]、缺陷 [BUG_ID] 的只读缺陷诊断 worker。
 
 启动配置：
 - `create-workers.sh --profile diagnosis --roles diagnosis`
-- 模型：由 `MODULE_DEV_<PROVIDER>_MODEL_DIAGNOSIS` 解析出的诊断角色模型（严禁硬编码具体模型名）
+- 模型：由 `CROSS_HARNESS_<PROVIDER>_MODEL_DIAGNOSIS` 解析出的诊断角色模型（严禁硬编码具体模型名）
 - 思考强度：high
 - 权限模式：`dontAsk` 配合有界只读诊断 allowlist
 

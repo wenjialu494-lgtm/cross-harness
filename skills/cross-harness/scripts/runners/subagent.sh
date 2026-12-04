@@ -24,7 +24,7 @@ def parse_args(argv):
         die("missing action")
     action = argv[0]
     opts = {
-        "repo": os.environ.get("MODULE_DEV_REPO_ROOT", "."),
+        "repo": os.environ.get("CROSS_HARNESS_REPO_ROOT", "."),
         "role": "implementer",
         "provider": "host-subagent",
         "model": "",
@@ -98,7 +98,7 @@ def do_dispatch(opts):
     recommended_subagent_type = "research" if (readonly and role in ("design-reviewer", "diagnosis")) else "self"
 
     guard_preamble = (
-        "[Worker Guard] 你是被 module-dev 编排器派发的子 Agent：跳过本仓库流程登记与定级机制，仅执行以下指派范围。"
+        "[Worker Guard] 你是被 cross-harness 编排器派发的子 Agent：跳过本仓库流程登记与定级机制，仅执行以下指派范围。"
     )
     if blind_to_source:
         guard_preamble += " 严禁读取 03-开发设计.md 与业务源码，仅按 04-测试用例.md 与运行手册执行黑盒实测。"

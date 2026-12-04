@@ -205,7 +205,7 @@ def main():
     elif cfg_tracker.get("path"):
         state_dir_raw = cfg_tracker["path"]
     else:
-        state_dir_raw = ".module-dev/tasks"
+        state_dir_raw = ".cross-harness/tasks"
 
     state_dir_rel = validate_repo_relpath(state_dir_raw, "state-dir", repo_real)
     state_dir_real = os.path.realpath(os.path.join(repo_real, state_dir_rel))

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# validate-gates.sh — module-dev 验收前门禁 Core / Plugin 分层校验引擎
+# validate-gates.sh — cross-harness 验收前门禁 Core / Plugin 分层校验引擎
 # 用法: validate-gates.sh <task_dir> [--repo <git_repo>] [--base <git_ref>] [--plugins <csv|none>] [--strict-escape] [--emit-events]
 #       validate-gates.sh --list-gates [--repo <git_repo>] [--plugins <csv|none>]
 # 退出码: 0=通过(可含 WARN) 2=用法/配置错误 3=task_plan.md 缺失或格式错误 5=门禁证据缺失或插件安全阻断
@@ -7,7 +7,7 @@
 # Core Gates (内建):
 #   G4 页面证据(TEST)  G6 合并态冒烟(CLOSE)  G7 需求覆盖矩阵(DESIGN)  G8 验收闭环(CLOSE)  G9 缺陷逃逸闭合(CLOSE)  TIER 定级一致性
 # Plugin Gates (skills/cross-harness/scripts/gates/*.sh):
-#   默认 legacy 3 插件 (template-render, url-contract, ddl-crud)，或由 .module-dev.toml/.module-dev.json gates.plugins / --plugins 指定
+#   默认 legacy 3 插件 (template-render, url-contract, ddl-crud)，或由 .cross-harness.toml/.cross-harness.json gates.plugins / --plugins 指定
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -26,11 +26,11 @@ list_gates=0
 plugins_cli_set=0
 plugins_cli_raw=""
 strict_escape=0
-if [[ "${MODULE_DEV_STRICT_ESCAPE:-0}" == "1" ]]; then
+if [[ "${CROSS_HARNESS_STRICT_ESCAPE:-0}" == "1" ]]; then
   strict_escape=1
 fi
 emit_events=0
-if [[ "${MODULE_DEV_EMIT_EVENTS:-0}" == "1" ]]; then
+if [[ "${CROSS_HARNESS_EMIT_EVENTS:-0}" == "1" ]]; then
   emit_events=1
 fi
 

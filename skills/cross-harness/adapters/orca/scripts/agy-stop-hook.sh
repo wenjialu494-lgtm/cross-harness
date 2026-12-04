@@ -8,7 +8,7 @@
 #
 # agy's Stop payload carries no last-assistant-message, only transcriptPath; the last
 # PLANNER_RESPONSE row of that transcript is what the hard-error detection needs.
-# Zero impact on human sessions: no ORCA_MODULE_DEV_WORKER=1 => stop is always allowed.
+# Zero impact on human sessions: no ORCA_CROSS_HARNESS_WORKER=1 => stop is always allowed.
 set -euo pipefail
 
 payload="$(cat 2>/dev/null || true)"
@@ -18,7 +18,7 @@ allow_stop() {
   exit 0
 }
 
-[[ "${ORCA_MODULE_DEV_WORKER:-0}" == "1" ]] || allow_stop
+[[ "${ORCA_CROSS_HARNESS_WORKER:-0}" == "1" ]] || allow_stop
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 

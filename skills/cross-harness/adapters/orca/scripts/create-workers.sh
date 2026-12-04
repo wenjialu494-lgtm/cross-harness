@@ -17,11 +17,11 @@ Options:
                               validator = independent black-box runtime/UI verification worker
                               both = implementer + reviewer (default: both)
   --provider <role>=<name>    Run <role> on provider <name> for this launch (repeatable).
-                              Overrides MODULE_DEV_PROVIDER_<ROLE>[_<PROFILE>] from config.
+                              Overrides CROSS_HARNESS_PROVIDER_<ROLE>[_<PROFILE>] from config.
                               Built-in defaults: spec/requirements/designer/diagnosis/reviewer/validator=claude,
                               design-reviewer/implementer=codex. Any providers/<name>.sh plugin works
                               (built-ins: codex, claude, antigravity; user plugins in
-                              ~/.module-dev/providers/<name>.sh or $MODULE_DEV_PROVIDER_DIR).
+                              ~/.cross-harness/providers/<name>.sh or $CROSS_HARNESS_PROVIDER_DIR).
   --list-providers            List discoverable providers with their model family and exit
   --allow-same-family         Allow implementer/reviewer (or spec/design-reviewer) on the same model
                               family. Cross-family review is the default and violating it is an error.
@@ -48,17 +48,17 @@ Options:
                               from implementer allowlist). Supervisor stages & commits sequentially.
   --cwd <dir>                 Working directory for worker execution (pre-trusted; injects -C for Codex and cd for Claude)
   --timeout-ms <n>            Worker startup timeout (default: 60000)
-  --task-dir <dir>            Optional task directory for emitting worker_created events (fallback: MODULE_DEV_TASK_DIR)
+  --task-dir <dir>            Optional task directory for emitting worker_created events (fallback: CROSS_HARNESS_TASK_DIR)
   --task-id <id>              Optional task ID override for emitted events
   --stage <stage>             Optional lifecycle stage override for emitted events
   --dry-run                   Print the resolved profile and commands without starting workers
 
 Model mappings are required for every worker the selected role creates:
-MODULE_DEV_<PROVIDER>_MODEL_<PROFILE>, MODULE_DEV_<PROVIDER>_FALLBACK_MODEL_<PROFILE>,
-MODULE_DEV_<PROVIDER>_EFFORT_<PROFILE>, and optional
-MODULE_DEV_<PROVIDER>_ESCALATION_MODEL_<PROFILE> / MODULE_DEV_<PROVIDER>_ESCALATION_EFFORT_<PROFILE>.
-Configuration is resolved key by key from $MODULE_DEV_CONFIG, then
-./.module-dev.env, then ~/.module-dev/config.env, then ambient MODULE_DEV_*
+CROSS_HARNESS_<PROVIDER>_MODEL_<PROFILE>, CROSS_HARNESS_<PROVIDER>_FALLBACK_MODEL_<PROFILE>,
+CROSS_HARNESS_<PROVIDER>_EFFORT_<PROFILE>, and optional
+CROSS_HARNESS_<PROVIDER>_ESCALATION_MODEL_<PROFILE> / CROSS_HARNESS_<PROVIDER>_ESCALATION_EFFORT_<PROFILE>.
+Configuration is resolved key by key from $CROSS_HARNESS_CONFIG, then
+./.cross-harness.env, then ~/.cross-harness/config.env, then ambient CROSS_HARNESS_*
 variables. A higher-precedence file overrides only the keys it defines;
 explicit --<provider>-model flags override every file and environment source. Missing
 models fail before any terminal is created. The main-session model is selected
@@ -71,9 +71,9 @@ configured fallback model is only used with that explicit opt-in. Escalation nev
 triggers automatically either: use --escalate with
 --escalation-reason <text> to apply configured escalation model and/or effort.
 Record who/round/reason in 06-过程记录.md. Selected models are checked
-only for real launches. Configure MODULE_DEV_CODEX_MODEL_LIST_CMD and/or
-MODULE_DEV_CLAUDE_MODEL_LIST_CMD or MODULE_DEV_CLAUDE_MODEL_PROBE_CMD to
-enable preflight; checks are bounded by MODULE_DEV_PREFLIGHT_TIMEOUT (default 10s).
+only for real launches. Configure CROSS_HARNESS_CODEX_MODEL_LIST_CMD and/or
+CROSS_HARNESS_CLAUDE_MODEL_LIST_CMD or CROSS_HARNESS_CLAUDE_MODEL_PROBE_CMD to
+enable preflight; checks are bounded by CROSS_HARNESS_PREFLIGHT_TIMEOUT (default 10s).
 --dry-run skips preflight entirely.
 EOF
 }
@@ -97,10 +97,10 @@ skip_preflight="0"
 list_providers="0"
 allow_same_family="0"
 same_family_reason=""
-task_dir="${MODULE_DEV_TASK_DIR:-}"
+task_dir="${CROSS_HARNESS_TASK_DIR:-}"
 event_task_id=""
 event_stage=""
-preflight_timeout="${MODULE_DEV_PREFLIGHT_TIMEOUT:-10}"
+preflight_timeout="${CROSS_HARNESS_PREFLIGHT_TIMEOUT:-10}"
 provider_cli_overrides=()
 
 # Per-provider CLI overrides live in dynamically named variables
@@ -156,9 +156,9 @@ while [[ $# -gt 0 ]]; do
 done
 
 command -v python3 >/dev/null 2>&1 || { echo "python3 is not on PATH" >&2; exit 1; }
-[[ "$preflight_timeout" =~ ^[1-9][0-9]*$ ]] || { echo "Invalid MODULE_DEV_PREFLIGHT_TIMEOUT: $preflight_timeout" >&2; exit 2; }
+[[ "$preflight_timeout" =~ ^[1-9][0-9]*$ ]] || { echo "Invalid CROSS_HARNESS_PREFLIGHT_TIMEOUT: $preflight_timeout" >&2; exit 2; }
 
-module_dev_load_config
+cross_harness_load_config
 
 # ---------------------------------------------------------------------------
 # Shared helpers (providers are sourced after these exist and may call them)
@@ -230,9 +230,9 @@ print_resolution_line() {
 
 # ---------------------------------------------------------------------------
 # Provider registry: providers/<name>.sh (built-in) or
-# ${MODULE_DEV_PROVIDER_DIR:-~/.module-dev/providers}/<name>.sh (user plugins).
+# ${CROSS_HARNESS_PROVIDER_DIR:-~/.cross-harness/providers}/<name>.sh (user plugins).
 # ---------------------------------------------------------------------------
-user_provider_dir="${MODULE_DEV_PROVIDER_DIR:-${HOME:-}/.module-dev/providers}"
+user_provider_dir="${CROSS_HARNESS_PROVIDER_DIR:-${HOME:-}/.cross-harness/providers}"
 loaded_providers=" "
 
 provider_file() {
@@ -254,7 +254,7 @@ load_provider() {
   [[ "$name" =~ ^[a-z][a-z0-9]*$ ]] || { echo "ERROR: invalid provider name '$name' (expected [a-z][a-z0-9]*)." >&2; exit 2; }
   file="$(provider_file "$name")"
   if [[ -z "$file" ]]; then
-    echo "ERROR: unknown provider '$name': no $SCRIPT_DIR/providers/$name.sh and no ${user_provider_dir:-<MODULE_DEV_PROVIDER_DIR>}/$name.sh" >&2
+    echo "ERROR: unknown provider '$name': no $SCRIPT_DIR/providers/$name.sh and no ${user_provider_dir:-<CROSS_HARNESS_PROVIDER_DIR>}/$name.sh" >&2
     exit 2
   fi
   # shellcheck source=/dev/null
@@ -285,7 +285,7 @@ call_provider() {
 
 provider_family_of() {
   local name="$1" model="${2:-}" override
-  override="$(module_dev_family_override "$name")"
+  override="$(cross_harness_family_override "$name")"
   if [[ -n "$override" ]]; then
     printf '%s' "$override"
   else
@@ -325,7 +325,7 @@ if [[ "$allow_downgrade" -eq 1 && "$escalate" -eq 1 ]]; then
 fi
 
 role_default_provider() {
-  module_dev_role_default_provider "$1"
+  cross_harness_role_default_provider "$1"
 }
 
 role_title_suffix() {
@@ -367,9 +367,9 @@ resolve_role_provider() {
       return
     fi
   done
-  value="$(module_dev_role_provider "$role" "$profile")"
+  value="$(cross_harness_role_provider "$role" "$profile")"
   if [[ -n "$value" ]]; then
-    printf '%s\t%s' "$value" "$(module_dev_role_provider_source "$role" "$profile")"
+    printf '%s\t%s' "$value" "$(cross_harness_role_provider_source "$role" "$profile")"
     return
   fi
   # requirements/designer are legacy aliases of spec: without their own setting they follow spec's.
@@ -380,9 +380,9 @@ resolve_role_provider() {
         return
       fi
     done
-    value="$(module_dev_role_provider spec "$profile")"
+    value="$(cross_harness_role_provider spec "$profile")"
     if [[ -n "$value" ]]; then
-      printf '%s\t%s' "$value" "$(module_dev_role_provider_source spec "$profile")"
+      printf '%s\t%s' "$value" "$(cross_harness_role_provider_source spec "$profile")"
       return
     fi
   fi
@@ -416,11 +416,11 @@ for i in "${!slot_role[@]}"; do
   p="${slot_provider[$i]}"
   role="${slot_role[$i]}"
   default_effort="$(call_provider "$p" default_effort "$profile")"
-  mapped_primary="$(module_dev_model "$p" "$profile")"
-  mapped_fallback="$(module_dev_fallback_model "$p" "$profile")"
-  mapped_esc_model="$(module_dev_escalation_model "$p" "$profile")"
-  mapped_effort="$(module_dev_effort "$p" "$profile" "$default_effort")"
-  mapped_esc_effort="$(module_dev_escalation_effort "$p" "$profile")"
+  mapped_primary="$(cross_harness_model "$p" "$profile")"
+  mapped_fallback="$(cross_harness_fallback_model "$p" "$profile")"
+  mapped_esc_model="$(cross_harness_escalation_model "$p" "$profile")"
+  mapped_effort="$(cross_harness_effort "$p" "$profile" "$default_effort")"
+  mapped_esc_effort="$(cross_harness_escalation_effort "$p" "$profile")"
   cli_model="$(get_provider_cli model "$p")"
   cli_effort="$(get_provider_cli effort "$p")"
   slot_override+=("$(get_provider_cli command "$p")")
@@ -437,27 +437,27 @@ for i in "${!slot_role[@]}"; do
     mapped_effort="$mapped_esc_effort"; uses_esc_effort=1
   fi
 
-  primary_key="$(module_dev_var_name "$p" model "$profile")"
-  fallback_key="$(module_dev_var_name "$p" fallback_model "$profile")"
-  esc_model_key="$(module_dev_var_name "$p" escalation_model "$profile")"
-  effort_key="$(module_dev_var_name "$p" effort "$profile")"
-  esc_effort_key="$(module_dev_var_name "$p" escalation_effort "$profile")"
+  primary_key="$(cross_harness_var_name "$p" model "$profile")"
+  fallback_key="$(cross_harness_var_name "$p" fallback_model "$profile")"
+  esc_model_key="$(cross_harness_var_name "$p" escalation_model "$profile")"
+  effort_key="$(cross_harness_var_name "$p" effort "$profile")"
+  esc_effort_key="$(cross_harness_var_name "$p" escalation_effort "$profile")"
 
   if [[ -n "$cli_model" ]]; then
     model_source="CLI"
   elif [[ "$uses_fallback" -eq 1 ]]; then
-    model_source="fallback:$(module_dev_value_source "$fallback_key")"
+    model_source="fallback:$(cross_harness_value_source "$fallback_key")"
   elif [[ "$uses_esc_model" -eq 1 ]]; then
-    model_source="escalation:$(module_dev_value_source "$esc_model_key")"
+    model_source="escalation:$(cross_harness_value_source "$esc_model_key")"
   else
-    model_source="$(module_dev_value_source "$primary_key")"
+    model_source="$(cross_harness_value_source "$primary_key")"
   fi
   if [[ -n "$cli_effort" ]]; then
     effort_source="CLI"
   elif [[ "$uses_esc_effort" -eq 1 ]]; then
-    effort_source="escalation:$(module_dev_value_source "$esc_effort_key")"
+    effort_source="escalation:$(cross_harness_value_source "$esc_effort_key")"
   else
-    effort_source="$(module_dev_value_source "$effort_key")"
+    effort_source="$(cross_harness_value_source "$effort_key")"
   fi
 
   slot_model+=("${cli_model:-$mapped_model}")
@@ -495,7 +495,7 @@ fi
 for i in "${!slot_role[@]}"; do
   p="${slot_provider[$i]}"
   if [[ -z "${slot_model[$i]}" ]]; then
-    echo "ERROR: no $(call_provider "$p" display) model resolved for profile '$profile'. Copy $(module_dev_config_template) to ~/.module-dev/config.env (or set \$MODULE_DEV_CONFIG), fill MODULE_DEV_$(upper "$p")_MODEL_$(upper "$profile"), or pass --${p}-model." >&2
+    echo "ERROR: no $(call_provider "$p" display) model resolved for profile '$profile'. Copy $(cross_harness_config_template) to ~/.cross-harness/config.env (or set \$CROSS_HARNESS_CONFIG), fill CROSS_HARNESS_$(upper "$p")_MODEL_$(upper "$profile"), or pass --${p}-model." >&2
     exit 2
   fi
   slot_family+=("$(provider_family_of "$p" "${slot_model[$i]}")")
@@ -523,7 +523,7 @@ role_provider_family() {
   p="${p%%$'\t'*}"
   [[ -n "$(provider_file "$p")" ]] || return 1
   load_provider "$p"
-  model="$(module_dev_model "$p" "$profile")"
+  model="$(cross_harness_model "$p" "$profile")"
   printf '%s\t%s' "$p" "$(provider_family_of "$p" "$model")"
 }
 
@@ -539,7 +539,7 @@ role_explicitly_set() {
   for entry in ${provider_cli_overrides[@]+"${provider_cli_overrides[@]}"}; do
     [[ "${entry%%=*}" == "$role" ]] && return 0
   done
-  [[ -n "$(module_dev_role_provider "$role" "$profile")" ]]
+  [[ -n "$(cross_harness_role_provider "$role" "$profile")" ]]
 }
 
 if [[ "$profile" != "records" ]]; then
@@ -564,7 +564,7 @@ if [[ "$profile" != "records" ]]; then
           fi
         done
       else
-        echo "ERROR: ${role_a} (${prov_a}) and ${role_b} (${prov_b}) are on the same model family '${fam_a}'; independent cross-family review would be lost. Pick different providers (MODULE_DEV_PROVIDER_$(module_dev_role_key "$role_a") / MODULE_DEV_PROVIDER_$(module_dev_role_key "$role_b") or --provider), or pass --allow-same-family --same-family-reason <text>." >&2
+        echo "ERROR: ${role_a} (${prov_a}) and ${role_b} (${prov_b}) are on the same model family '${fam_a}'; independent cross-family review would be lost. Pick different providers (CROSS_HARNESS_PROVIDER_$(cross_harness_role_key "$role_a") / CROSS_HARNESS_PROVIDER_$(cross_harness_role_key "$role_b") or --provider), or pass --allow-same-family --same-family-reason <text>." >&2
         exit 2
       fi
     fi
@@ -626,7 +626,7 @@ legacy_effort() {
   done
   local cli
   cli="$(get_provider_cli effort "$p")"
-  printf '%s' "${cli:-$(module_dev_effort "$p" "$profile" "$(call_provider "$p" default_effort "$profile")")}"
+  printf '%s' "${cli:-$(cross_harness_effort "$p" "$profile" "$(call_provider "$p" default_effort "$profile")")}"
 }
 legacy_claude_role="reviewer"
 for i in "${!slot_role[@]}"; do

@@ -2,6 +2,9 @@
 
 > **Agent = Model + Harness** — A pluggable, zero-vendor-lock-in **Harness Engineering** microkernel for AI coding agents: cross-model review, deterministic mechanical gates, whitebox/blackbox verification split, and 4 pluggable axes (**Provider × Gate × Tracker × Runner**).
 
+[![CI](https://github.com/wenjialu494-lgtm/cross-harness/actions/workflows/ci.yml/badge.svg)](https://github.com/wenjialu494-lgtm/cross-harness/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+
 [中文 README](./README.md) · [Reproducible Python A/B Benchmark](./benchmarks/python-expense-ab/README.md)
 
 <p align="center">
@@ -23,7 +26,7 @@ Most AI coding skills are prompt checklists that rely on a single LLM policing i
   - **Validator (Blackbox)** never reads design docs or source code; it is the **single owner** of real-browser Playwright + visual screenshot inspection (and on-demand Computer Use only for native GUI/OS dialogs).
 - **4 Pluggable Axes (Zero Forced External Dependencies)**:
   - **Runners (`runner.sh`)**: Supports both **zero-dependency lightweight backends** (`headless` native CLI + `git worktree`, `subagent` host-native packet) and **visual multi-agent control-panel adapters** (`orca`, `t3code`), plus custom `.sh` plugins via Dependency Inversion.
-  - **Providers**: Built-in `codex`, `claude`, `antigravity`, plus user plugins in `~/.module-dev/providers/*.sh`.
+  - **Providers**: Built-in `codex`, `claude`, `antigravity`, plus user plugins in `~/.cross-harness/providers/*.sh`.
   - **Mechanical Gates (`validate-gates.sh`)**: Core `G4/G6/G7/G8/G9` + pluggable `python-pytest`, `secret-scan`, `template-render`, `url-contract`, `ddl-crud` (0 LLM tokens).
   - **Trackers (`tracker.sh`)**: `local` (atomic JSON), `github` (`gh` CLI), and `mcp-dashboard`.
 - **Cost-Aware Tiering & Anti-Overengineering**: 7-question `L/I` risk classification (`LIGHT` / `STANDARD` sweet spot / `I3` Guardrail Pack / `FULL`) paired with `software-design-principles`.
@@ -51,11 +54,11 @@ See [`benchmarks/python-expense-ab/README.md`](./benchmarks/python-expense-ab/RE
 ## Quick Start
 
 ```bash
-git clone https://github.com/<your-username>/cross-harness.git
+git clone https://github.com/wenjialu494-lgtm/cross-harness.git
 cd cross-harness
 ./install.sh
 
-# 1. Auto-detect stack (Python/Java/Node/Go/Rust) and generate .module-dev.toml + env-facts.md
+# 1. Auto-detect stack (Python/Java/Node/Go/Rust) and generate .cross-harness.toml + env-facts.md
 skills/cross-harness/scripts/init-project.sh --repo /path/to/repo --tracker local
 
 # 2. Verify runtime environment facts (read-only whitelist)

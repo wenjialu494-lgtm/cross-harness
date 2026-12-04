@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compatibility wrapper. The authoritative gate implementation lives in module-dev.
+# Compatibility wrapper. The authoritative gate implementation lives in cross-harness.
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

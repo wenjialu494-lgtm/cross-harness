@@ -9,8 +9,8 @@ if ! command -v python3 >/dev/null 2>&1 || ! python3 -c 'import sys; sys.exit(0 
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-MODULE_DEV_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-REPO_ROOT="$(cd "$MODULE_DEV_DIR/../.." && pwd)"
+CROSS_HARNESS_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+REPO_ROOT="$(cd "$CROSS_HARNESS_DIR/../.." && pwd)"
 
 TMP_ROOT="$(mktemp -d)"
 cleanup() {
@@ -19,10 +19,10 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Hermetic environment: clear MODULE_DEV_* overrides so host settings never leak in.
+# Hermetic environment: clear CROSS_HARNESS_* overrides so host settings never leak in.
 while IFS= read -r v; do
   [[ -z "$v" ]] || unset "$v"
-done < <(env | awk -F= '/^MODULE_DEV_/ {print $1}')
+done < <(env | awk -F= '/^CROSS_HARNESS_/ {print $1}')
 
 # Construct an isolated PATH without `orca` to prove zero Orca dependency.
 ISOLATED_BIN="$TMP_ROOT/isolated-bin"
@@ -140,7 +140,7 @@ assert d["schema_version"] == 1 and d["ok"] is True
 assert d["tracker"] == "mcp-dashboard"
 PY
 
-  cat >"$repo_b/.module-dev.toml" <<'EOF'
+  cat >"$repo_b/.cross-harness.toml" <<'EOF'
 schema_version = 1
 
 [tracker]
@@ -154,7 +154,7 @@ import json, sys
 d = json.loads(sys.argv[1])
 assert d["ok"] is True and d["tracker"] == "local"
 PY
-  [[ -f "$repo_b/.module-dev/tasks/T1.json" ]] || { fail_case "$tc" "missing T1.json in repoB"; return; }
+  [[ -f "$repo_b/.cross-harness/tasks/T1.json" ]] || { fail_case "$tc" "missing T1.json in repoB"; return; }
 
   run_capture "$TRACKER_SCRIPT" --repo "$repo_b" --tracker mcp-dashboard --json get --task-id 1
   [[ "$LAST_RC" -eq 0 ]] || { fail_case "$tc" "repoB CLI override rc=$LAST_RC stderr=$LAST_STDERR"; return; }
@@ -236,7 +236,7 @@ PY
 
   run_capture "$TRACKER_SCRIPT" --repo "$repo" --tracker local --json get --task-id T001
   [[ "$LAST_RC" -eq 0 ]] || { fail_case "$tc" "3. get rc=$LAST_RC stderr=$LAST_STDERR"; return; }
-  python3 - "$LAST_STDOUT" "$repo/.module-dev/tasks/T001.json" <<'PY' || { fail_case "$tc" "3. get/disk mismatch: $LAST_STDOUT"; return; }
+  python3 - "$LAST_STDOUT" "$repo/.cross-harness/tasks/T001.json" <<'PY' || { fail_case "$tc" "3. get/disk mismatch: $LAST_STDOUT"; return; }
 import json, sys
 d = json.loads(sys.argv[1])
 r = d["result"]
@@ -331,7 +331,7 @@ tc_06() {
   local case_tmp="$TMP_ROOT/$tc"
   local repo="$case_tmp/repoD"
   mkdir -p "$repo"
-  cat >"$repo/.module-dev.toml" <<'EOF'
+  cat >"$repo/.cross-harness.toml" <<'EOF'
 schema_version = 1
 
 [tracker]
@@ -372,10 +372,10 @@ PY
   run_capture "$TRACKER_SCRIPT" --repo "$repo" --tracker local --json attach_deliverables --task-id T001 --deliverable 设计文档
   [[ "$LAST_RC" -eq 0 ]] || { fail_case "$tc" "first attach failed"; return; }
   local sha1 sha2
-  sha1="$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$repo/.module-dev/tasks/T001.json")"
+  sha1="$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$repo/.cross-harness/tasks/T001.json")"
   run_capture "$TRACKER_SCRIPT" --repo "$repo" --tracker local --json attach_deliverables --task-id T001 --deliverable 设计文档
   [[ "$LAST_RC" -eq 0 ]] || { fail_case "$tc" "second attach failed"; return; }
-  sha2="$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$repo/.module-dev/tasks/T001.json")"
+  sha2="$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$repo/.cross-harness/tasks/T001.json")"
   [[ "$sha1" == "$sha2" ]] || { fail_case "$tc" "duplicate attach modified file bytes ($sha1 != $sha2)"; return; }
 
   run_capture "$TRACKER_SCRIPT" --repo "$repo" --tracker local --json close --task-id T001 --summary 完成
@@ -436,7 +436,7 @@ tc_08() {
 
   run_capture "$TRACKER_SCRIPT" --repo "$repo" --tracker local --json get --task-id TCON
   [[ "$LAST_RC" -eq 0 ]] || { fail_case "$tc" "get TCON rc=$LAST_RC"; return; }
-  python3 - "$LAST_STDOUT" "$repo/.module-dev/tasks" <<'PY' || { fail_case "$tc" "concurrent state validation failed"; return; }
+  python3 - "$LAST_STDOUT" "$repo/.cross-harness/tasks" <<'PY' || { fail_case "$tc" "concurrent state validation failed"; return; }
 import json, os, sys
 d = json.loads(sys.argv[1])
 delivs = d["result"]["deliverables"]
@@ -524,7 +524,7 @@ PY
   }
 
   # 6. tracker.repo config linkage + CLI override
-  cat >"$repo_g/.module-dev.toml" <<'EOF'
+  cat >"$repo_g/.cross-harness.toml" <<'EOF'
 schema_version = 1
 
 [tracker]
@@ -701,7 +701,7 @@ PY
   [[ "$LAST_RC" -eq 2 && "$LAST_STDOUT_BYTES" -eq 0 ]] || { fail_case "$tc" "neg missing expected-row-version rc=$LAST_RC"; return; }
 
   # workspace_id top-level hint
-  cat >"$repo_f/.module-dev.toml" <<'EOF'
+  cat >"$repo_f/.cross-harness.toml" <<'EOF'
 schema_version = 1
 
 [tracker]
@@ -722,8 +722,8 @@ PY
 
 tc_12() {
   local tc="TC-3C-12"
-  local f1="$MODULE_DEV_DIR/SKILL.md"
-  local f2="$MODULE_DEV_DIR/references/standard-full-lifecycle.md"
+  local f1="$CROSS_HARNESS_DIR/SKILL.md"
+  local f2="$CROSS_HARNESS_DIR/references/standard-full-lifecycle.md"
   if python3 - "$f1" "$f2" <<'PY'
 import sys
 s1 = open(sys.argv[1], encoding="utf-8").read()
@@ -734,7 +734,7 @@ for name, txt in (("SKILL.md", s1), ("standard-full-lifecycle.md", s2)):
         assert kw in txt, f"{name} missing Phase 3C keyword: {kw}"
 
 for kw in (
-    "coding_standards", ".module-dev.toml", "resolve-project-config.sh", "init-project.sh",
+    "coding_standards", ".cross-harness.toml", "resolve-project-config.sh", "init-project.sh",
     "env-facts.md", "defect-escape-report.sh", "resolve-env-facts.sh", "check-env-facts.sh",
     "emit-event.sh", "--emit-events", "render-metrics.sh", "records", "Core", "Plugin", "--list-gates"
 ):

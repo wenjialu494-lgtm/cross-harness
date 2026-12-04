@@ -3,7 +3,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-export MODULE_DEV_RESOLVE_PROJECT_CONFIG_SCRIPT="$SCRIPT_DIR/resolve-project-config.sh"
+export CROSS_HARNESS_RESOLVE_PROJECT_CONFIG_SCRIPT="$SCRIPT_DIR/resolve-project-config.sh"
 
 exec python3 - "$@" <<'PY'
 import datetime
@@ -29,7 +29,7 @@ def print_help():
         "Usage: init-project.sh [--repo <dir>] [--format toml|json] [--env-facts-path <relpath>]\n"
         "                       [--tracker mcp-dashboard|github|local] [--dry-run] [--force] [--json] [-h|--help]\n\n"
         "Detects repository technology stacks (Python/Java/Node/Go/Rust/custom) read-only,\n"
-        "generates .module-dev.toml (or .module-dev.json) and a whitelist-safe env-facts.md,\n"
+        "generates .cross-harness.toml (or .cross-harness.json) and a whitelist-safe env-facts.md,\n"
         "and validates generated configuration via resolve-project-config.sh.\n"
     )
 
@@ -464,7 +464,7 @@ def toml_str_list(items):
 
 def render_toml(cfg):
     lines = [
-        "# module-dev repository configuration (Schema v1)",
+        "# cross-harness repository configuration (Schema v1)",
         f"schema_version = {cfg['schema_version']}",
         f"project = {toml_escape_str(cfg['project'])}",
         f"stack = {toml_str_list(cfg['stack'])}",
@@ -674,7 +674,7 @@ def main():
     if tomllib is None:
         if format_explicit and fmt == "toml":
             die(
-                f"cannot generate .module-dev.toml: Python {sys.version.split()[0]} lacks stdlib 'tomllib' "
+                f"cannot generate .cross-harness.toml: Python {sys.version.split()[0]} lacks stdlib 'tomllib' "
                 "(requires Python 3.11+); use --format json or upgrade Python to 3.11+"
             )
         if not format_explicit:
@@ -691,7 +691,7 @@ def main():
         else:
             env_facts_rel = "docs/env-facts.md"
 
-    cfg_rel = ".module-dev.toml" if fmt == "toml" else ".module-dev.json"
+    cfg_rel = ".cross-harness.toml" if fmt == "toml" else ".cross-harness.json"
     cfg_abs = os.path.join(repo_real, cfg_rel)
     if os.path.lexists(cfg_abs):
         cfg_real = os.path.realpath(cfg_abs)
@@ -757,7 +757,7 @@ def main():
 
         # Self-validate newly written config via resolve-project-config.sh
         if cfg_action in ("created", "overwritten"):
-            rpc = os.environ.get("MODULE_DEV_RESOLVE_PROJECT_CONFIG_SCRIPT", "")
+            rpc = os.environ.get("CROSS_HARNESS_RESOLVE_PROJECT_CONFIG_SCRIPT", "")
             if not rpc or not os.path.isfile(rpc):
                 die("resolve-project-config.sh not found for post-init validation")
             vres = subprocess.run(
@@ -795,7 +795,7 @@ def main():
     else:
         prefix = "[DRY-RUN] " if dry_run else ""
         sys.stdout.write(
-            f"{prefix}Initialized module-dev for {repo_name} (stack={','.join(detected['stack'])}, format={fmt})\n"
+            f"{prefix}Initialized cross-harness for {repo_name} (stack={','.join(detected['stack'])}, format={fmt})\n"
             f"  config: {cfg_rel} ({cfg_action})\n"
             f"  env-facts: {env_facts_rel} ({ef_action})\n"
         )

@@ -23,7 +23,7 @@ if [[ ! -f "$plan_file" ]]; then
   exit 3
 fi
 
-module_dev_load_config
+cross_harness_load_config
 
 yaml_scalar() {
   local key="$1" file="$2"
@@ -75,26 +75,26 @@ file_exists() {
   [[ -f "$task_dir/$1" ]]
 }
 
-# 设计评审双方的 provider 跟随配置（MODULE_DEV_PROVIDER_*，默认 spec=claude / design-reviewer=codex），
+# 设计评审双方的 provider 跟随配置（CROSS_HARNESS_PROVIDER_*，默认 spec=claude / design-reviewer=codex），
 # 模型集合取各自 provider 在 requirements 档的 primary/fallback/escalation。
 capitalize() {
   printf '%s' "$1" | awk '{print toupper(substr($0,1,1)) substr($0,2)}'
 }
 
 load_design_review_models() {
-  reviewer_provider="$(module_dev_effective_role_provider design-reviewer requirements)"
-  author_provider="$(module_dev_design_author_provider requirements)"
-  reviewer_primary="$(module_dev_model "$reviewer_provider" requirements)"
-  reviewer_fallback="$(module_dev_fallback_model "$reviewer_provider" requirements)"
-  reviewer_escalation="$(module_dev_escalation_model "$reviewer_provider" requirements)"
-  author_primary="$(module_dev_model "$author_provider" requirements)"
-  author_fallback="$(module_dev_fallback_model "$author_provider" requirements)"
-  author_escalation="$(module_dev_escalation_model "$author_provider" requirements)"
+  reviewer_provider="$(cross_harness_effective_role_provider design-reviewer requirements)"
+  author_provider="$(cross_harness_design_author_provider requirements)"
+  reviewer_primary="$(cross_harness_model "$reviewer_provider" requirements)"
+  reviewer_fallback="$(cross_harness_fallback_model "$reviewer_provider" requirements)"
+  reviewer_escalation="$(cross_harness_escalation_model "$reviewer_provider" requirements)"
+  author_primary="$(cross_harness_model "$author_provider" requirements)"
+  author_fallback="$(cross_harness_fallback_model "$author_provider" requirements)"
+  author_escalation="$(cross_harness_escalation_model "$author_provider" requirements)"
   if [[ -z "$reviewer_primary$reviewer_fallback$reviewer_escalation" || -z "$author_primary$author_fallback$author_escalation" ]]; then
     local rp ap
     rp="$(printf '%s' "$reviewer_provider" | tr '[:lower:]' '[:upper:]')"
     ap="$(printf '%s' "$author_provider" | tr '[:lower:]' '[:upper:]')"
-    echo "ERROR: missing requirements models. Copy $(module_dev_config_template) to ~/.module-dev/config.env (or set \$MODULE_DEV_CONFIG), then fill MODULE_DEV_${rp}_MODEL_REQUIREMENTS and MODULE_DEV_${ap}_MODEL_REQUIREMENTS." >&2
+    echo "ERROR: missing requirements models. Copy $(cross_harness_config_template) to ~/.cross-harness/config.env (or set \$CROSS_HARNESS_CONFIG), then fill CROSS_HARNESS_${rp}_MODEL_REQUIREMENTS and CROSS_HARNESS_${ap}_MODEL_REQUIREMENTS." >&2
     return 1
   fi
 }

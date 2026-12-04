@@ -7,7 +7,7 @@
 派发前补齐所有方括号占位字段。
 
 ```text
-角色：module-dev 任务 [TASK_ID]、步骤 [CURRENT_STEP] 的独立黑盒实测 worker（Validator）。
+角色：cross-harness 任务 [TASK_ID]、步骤 [CURRENT_STEP] 的独立黑盒实测 worker（Validator）。
 
 启动配置：
 - `create-workers.sh --profile standard|full|critical --roles validator --scope-file <evidence-only-scope>`

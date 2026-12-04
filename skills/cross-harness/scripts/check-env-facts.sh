@@ -3,7 +3,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-export MODULE_DEV_RESOLVE_ENV_FACTS_SCRIPT="$SCRIPT_DIR/resolve-env-facts.sh"
+export CROSS_HARNESS_RESOLVE_ENV_FACTS_SCRIPT="$SCRIPT_DIR/resolve-env-facts.sh"
 
 exec python3 - "$@" <<'PY'
 import datetime
@@ -438,7 +438,7 @@ def main():
         if not os.path.isfile(target_file):
             die_usage(f"env-facts file not found: {file_arg}")
     else:
-        resolver = os.environ.get("MODULE_DEV_RESOLVE_ENV_FACTS_SCRIPT", "")
+        resolver = os.environ.get("CROSS_HARNESS_RESOLVE_ENV_FACTS_SCRIPT", "")
         if not resolver or not os.path.isfile(resolver):
             die_usage("resolve-env-facts.sh not found")
         res = subprocess.run(

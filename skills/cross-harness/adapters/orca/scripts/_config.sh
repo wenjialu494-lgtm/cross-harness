@@ -2,45 +2,45 @@
 # Shared model configuration loader for cross-harness-orca scripts.
 # Configuration layers override ambient environment values key by key.
 
-module_dev_config_error() {
+cross_harness_config_error() {
   echo "ERROR: $*" >&2
 }
 
-module_dev_config_template() {
+cross_harness_config_template() {
   local source_dir
   source_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   (cd "$source_dir/.." && printf '%s/config.example.env' "$PWD")
 }
 
-module_dev_repo_root() {
+cross_harness_repo_root() {
   local root
-  if [[ -n "${MODULE_DEV_CONFIG_REPO_ROOT:-}" ]]; then
-    printf '%s' "$MODULE_DEV_CONFIG_REPO_ROOT"
+  if [[ -n "${CROSS_HARNESS_CONFIG_REPO_ROOT:-}" ]]; then
+    printf '%s' "$CROSS_HARNESS_CONFIG_REPO_ROOT"
     return 0
   fi
   root="$(git rev-parse --show-toplevel 2>/dev/null || true)"
   printf '%s' "${root:-$PWD}"
 }
 
-module_dev_explicit_config() {
-  printf '%s' "${MODULE_DEV_CONFIG:-}"
+cross_harness_explicit_config() {
+  printf '%s' "${CROSS_HARNESS_CONFIG:-}"
 }
 
-module_dev_repo_config() {
-  printf '%s/.module-dev.env' "$(module_dev_repo_root)"
+cross_harness_repo_config() {
+  printf '%s/.cross-harness.env' "$(cross_harness_repo_root)"
 }
 
-module_dev_home_config() {
+cross_harness_home_config() {
   [[ -n "${HOME:-}" ]] || return 0
-  printf '%s/.module-dev/config.env' "$HOME"
+  printf '%s/.cross-harness/config.env' "$HOME"
 }
 
-module_dev_config_has_key() {
+cross_harness_config_has_key() {
   local file="$1" key="$2"
   grep -Eq "^[[:space:]]*(export[[:space:]]+)?${key}=" "$file" 2>/dev/null
 }
 
-module_dev_load_config_file() {
+cross_harness_load_config_file() {
   local config_file="$1"
   local raw line key value
 
@@ -51,7 +51,7 @@ module_dev_load_config_file() {
     [[ -z "$line" || "$line" == \#* ]] && continue
     line="${line#export }"
     [[ "$line" == *=* ]] || {
-      module_dev_config_error "invalid config line in $config_file: $raw"
+      cross_harness_config_error "invalid config line in $config_file: $raw"
       return 2
     }
     key="${line%%=*}"
@@ -62,10 +62,10 @@ module_dev_load_config_file() {
     # Provider names are open-ended (any providers/<name>.sh plugin): the provider
     # token is [A-Z][A-Z0-9]* so it can never swallow the field/profile suffix.
     # Whether a provider actually exists is checked when it is first used.
-    if [[ ! "$key" =~ ^MODULE_DEV_[A-Z][A-Z0-9]*_(MODEL|FALLBACK_MODEL|ESCALATION_MODEL|EFFORT|ESCALATION_EFFORT)_(REQUIREMENTS|DIAGNOSIS|STANDARD|FULL|CRITICAL|RECORDS)$ \
-      && ! "$key" =~ ^MODULE_DEV_PROVIDER_(SPEC|REQUIREMENTS|DESIGNER|DESIGN_REVIEWER|DIAGNOSIS|IMPLEMENTER|REVIEWER|VALIDATOR)(_(REQUIREMENTS|DIAGNOSIS|STANDARD|FULL|CRITICAL|RECORDS))?$ \
-      && ! "$key" =~ ^MODULE_DEV_FAMILY_[A-Z][A-Z0-9]*$ ]]; then
-      module_dev_config_error "unsupported config key in $config_file: $key"
+    if [[ ! "$key" =~ ^CROSS_HARNESS_[A-Z][A-Z0-9]*_(MODEL|FALLBACK_MODEL|ESCALATION_MODEL|EFFORT|ESCALATION_EFFORT)_(REQUIREMENTS|DIAGNOSIS|STANDARD|FULL|CRITICAL|RECORDS)$ \
+      && ! "$key" =~ ^CROSS_HARNESS_PROVIDER_(SPEC|REQUIREMENTS|DESIGNER|DESIGN_REVIEWER|DIAGNOSIS|IMPLEMENTER|REVIEWER|VALIDATOR)(_(REQUIREMENTS|DIAGNOSIS|STANDARD|FULL|CRITICAL|RECORDS))?$ \
+      && ! "$key" =~ ^CROSS_HARNESS_FAMILY_[A-Z][A-Z0-9]*$ ]]; then
+      cross_harness_config_error "unsupported config key in $config_file: $key"
       return 2
     fi
     if [[ "$value" == \"*\" && "$value" == *\" ]]; then
@@ -77,17 +77,17 @@ module_dev_load_config_file() {
   done <"$config_file"
 }
 
-module_dev_load_config() {
+cross_harness_load_config() {
   local explicit repo_config home_config
   local config_files=""
-  unset MODULE_DEV_CONFIG_FILE
-  unset MODULE_DEV_CONFIG_FILES
-  explicit="$(module_dev_explicit_config)"
-  repo_config="$(module_dev_repo_root)/.module-dev.env"
-  home_config="$(module_dev_home_config)"
+  unset CROSS_HARNESS_CONFIG_FILE
+  unset CROSS_HARNESS_CONFIG_FILES
+  explicit="$(cross_harness_explicit_config)"
+  repo_config="$(cross_harness_repo_root)/.cross-harness.env"
+  home_config="$(cross_harness_home_config)"
   if [[ -n "$explicit" ]]; then
     if [[ ! -f "$explicit" ]]; then
-      module_dev_config_error "MODULE_DEV_CONFIG points to a missing file: $explicit"
+      cross_harness_config_error "CROSS_HARNESS_CONFIG points to a missing file: $explicit"
       return 2
     fi
   fi
@@ -95,7 +95,7 @@ module_dev_load_config() {
   # Apply lowest to highest precedence. Each file only overrides keys it defines.
   for config_file in "$home_config" "$repo_config" "$explicit"; do
     [[ -n "$config_file" && -f "$config_file" ]] || continue
-    module_dev_load_config_file "$config_file" || return $?
+    cross_harness_load_config_file "$config_file" || return $?
     if [[ -n "$config_files" ]]; then
       config_files="$config_files:$config_file"
     else
@@ -104,111 +104,111 @@ module_dev_load_config() {
   done
 
   if [[ -n "$explicit" && -f "$explicit" ]]; then
-    MODULE_DEV_CONFIG_FILE="$explicit"
+    CROSS_HARNESS_CONFIG_FILE="$explicit"
   elif [[ -f "$repo_config" ]]; then
-    MODULE_DEV_CONFIG_FILE="$repo_config"
+    CROSS_HARNESS_CONFIG_FILE="$repo_config"
   elif [[ -n "$home_config" && -f "$home_config" ]]; then
-    MODULE_DEV_CONFIG_FILE="$home_config"
+    CROSS_HARNESS_CONFIG_FILE="$home_config"
   fi
-  export MODULE_DEV_CONFIG_FILE
-  MODULE_DEV_CONFIG_FILES="$config_files"
-  export MODULE_DEV_CONFIG_FILES
+  export CROSS_HARNESS_CONFIG_FILE
+  CROSS_HARNESS_CONFIG_FILES="$config_files"
+  export CROSS_HARNESS_CONFIG_FILES
 }
 
-module_dev_var_name() {
+cross_harness_var_name() {
   local provider="$1" field="$2" profile="$3"
   local provider_upper field_upper profile_upper
   provider_upper="$(printf '%s' "$provider" | tr '[:lower:]' '[:upper:]')"
   field_upper="$(printf '%s' "$field" | tr '[:lower:]' '[:upper:]')"
   profile_upper="$(printf '%s' "$profile" | tr '[:lower:]' '[:upper:]')"
-  printf 'MODULE_DEV_%s_%s_%s' "$provider_upper" "$field_upper" "$profile_upper"
+  printf 'CROSS_HARNESS_%s_%s_%s' "$provider_upper" "$field_upper" "$profile_upper"
 }
 
-module_dev_model() {
+cross_harness_model() {
   local provider="$1" profile="$2"
   local key
-  key="$(module_dev_var_name "$provider" model "$profile")"
+  key="$(cross_harness_var_name "$provider" model "$profile")"
   printf '%s' "${!key:-}"
 }
 
-module_dev_fallback_model() {
+cross_harness_fallback_model() {
   local provider="$1" profile="$2"
   local key
-  key="$(module_dev_var_name "$provider" fallback_model "$profile")"
+  key="$(cross_harness_var_name "$provider" fallback_model "$profile")"
   printf '%s' "${!key:-}"
 }
 
-module_dev_escalation_model() {
+cross_harness_escalation_model() {
   local provider="$1" profile="$2"
   local key
-  key="$(module_dev_var_name "$provider" escalation_model "$profile")"
+  key="$(cross_harness_var_name "$provider" escalation_model "$profile")"
   printf '%s' "${!key:-}"
 }
 
-module_dev_effort() {
+cross_harness_effort() {
   local provider="$1" profile="$2" default="$3"
   local key
-  key="$(module_dev_var_name "$provider" effort "$profile")"
+  key="$(cross_harness_var_name "$provider" effort "$profile")"
   printf '%s' "${!key:-$default}"
 }
 
-module_dev_escalation_effort() {
+cross_harness_escalation_effort() {
   local provider="$1" profile="$2"
   local key
-  key="$(module_dev_var_name "$provider" escalation_effort "$profile")"
+  key="$(cross_harness_var_name "$provider" escalation_effort "$profile")"
   printf '%s' "${!key:-}"
 }
 
 # --- role -> provider resolution -------------------------------------------
-# MODULE_DEV_PROVIDER_<ROLE>_<PROFILE> beats MODULE_DEV_PROVIDER_<ROLE>, which
+# CROSS_HARNESS_PROVIDER_<ROLE>_<PROFILE> beats CROSS_HARNESS_PROVIDER_<ROLE>, which
 # beats the built-in default passed by the caller.
-module_dev_role_key() {
+cross_harness_role_key() {
   local role="$1"
   printf '%s' "$role" | tr '[:lower:]-' '[:upper:]_'
 }
 
-module_dev_role_provider_key() {
+cross_harness_role_provider_key() {
   local role="$1" profile="${2:-}"
   local role_upper profile_upper
-  role_upper="$(module_dev_role_key "$role")"
+  role_upper="$(cross_harness_role_key "$role")"
   if [[ -n "$profile" ]]; then
     profile_upper="$(printf '%s' "$profile" | tr '[:lower:]' '[:upper:]')"
-    printf 'MODULE_DEV_PROVIDER_%s_%s' "$role_upper" "$profile_upper"
+    printf 'CROSS_HARNESS_PROVIDER_%s_%s' "$role_upper" "$profile_upper"
   else
-    printf 'MODULE_DEV_PROVIDER_%s' "$role_upper"
+    printf 'CROSS_HARNESS_PROVIDER_%s' "$role_upper"
   fi
 }
 
 # Prints the provider name for a role; empty means "use the built-in default".
-module_dev_role_provider() {
+cross_harness_role_provider() {
   local role="$1" profile="$2" key value
-  key="$(module_dev_role_provider_key "$role" "$profile")"
+  key="$(cross_harness_role_provider_key "$role" "$profile")"
   value="${!key:-}"
   if [[ -z "$value" ]]; then
-    key="$(module_dev_role_provider_key "$role")"
+    key="$(cross_harness_role_provider_key "$role")"
     value="${!key:-}"
   fi
   printf '%s' "$value" | tr '[:upper:]' '[:lower:]'
 }
 
 # Prints the config key that decided the provider for a role (for audit lines).
-module_dev_role_provider_source() {
+cross_harness_role_provider_source() {
   local role="$1" profile="$2" key
-  key="$(module_dev_role_provider_key "$role" "$profile")"
+  key="$(cross_harness_role_provider_key "$role" "$profile")"
   if [[ -n "${!key:-}" ]]; then
-    module_dev_value_source "$key"
+    cross_harness_value_source "$key"
     return
   fi
-  key="$(module_dev_role_provider_key "$role")"
+  key="$(cross_harness_role_provider_key "$role")"
   if [[ -n "${!key:-}" ]]; then
-    module_dev_value_source "$key"
+    cross_harness_value_source "$key"
     return
   fi
   printf 'default'
 }
 
 # Built-in role -> provider defaults (single source of truth for create-workers.sh and validate-stage.sh).
-module_dev_role_default_provider() {
+cross_harness_role_default_provider() {
   case "$1" in
     design-reviewer|implementer) printf 'codex' ;;
     *) printf 'claude' ;;
@@ -216,36 +216,36 @@ module_dev_role_default_provider() {
 }
 
 # Effective provider for a role under a profile: config (<ROLE>_<PROFILE>, <ROLE>) else the built-in default.
-module_dev_effective_role_provider() {
+cross_harness_effective_role_provider() {
   local role="$1" profile="$2" value
-  value="$(module_dev_role_provider "$role" "$profile")"
-  printf '%s' "${value:-$(module_dev_role_default_provider "$role")}"
+  value="$(cross_harness_role_provider "$role" "$profile")"
+  printf '%s' "${value:-$(cross_harness_role_default_provider "$role")}"
 }
 
 # The design author is whichever of spec/requirements/designer is explicitly configured, else spec's default.
-module_dev_design_author_provider() {
+cross_harness_design_author_provider() {
   local profile="$1" role value
   for role in spec requirements designer; do
-    value="$(module_dev_role_provider "$role" "$profile")"
+    value="$(cross_harness_role_provider "$role" "$profile")"
     [[ -n "$value" ]] && { printf '%s' "$value"; return; }
   done
-  module_dev_role_default_provider spec
+  cross_harness_role_default_provider spec
 }
 
-module_dev_family_override() {
+cross_harness_family_override() {
   local provider="$1" key
-  key="MODULE_DEV_FAMILY_$(printf '%s' "$provider" | tr '[:lower:]' '[:upper:]')"
+  key="CROSS_HARNESS_FAMILY_$(printf '%s' "$provider" | tr '[:lower:]' '[:upper:]')"
   printf '%s' "${!key:-}"
 }
 
-module_dev_value_source() {
+cross_harness_value_source() {
   local key="$1" config_file
   local explicit repo_config home_config
-  explicit="$(module_dev_explicit_config)"
-  repo_config="$(module_dev_repo_config)"
-  home_config="$(module_dev_home_config)"
+  explicit="$(cross_harness_explicit_config)"
+  repo_config="$(cross_harness_repo_config)"
+  home_config="$(cross_harness_home_config)"
   for config_file in "$explicit" "$repo_config" "$home_config"; do
-    if [[ -n "$config_file" && -f "$config_file" ]] && module_dev_config_has_key "$config_file" "$key"; then
+    if [[ -n "$config_file" && -f "$config_file" ]] && cross_harness_config_has_key "$config_file" "$key"; then
       printf 'config:%s' "$config_file"
       return
     fi

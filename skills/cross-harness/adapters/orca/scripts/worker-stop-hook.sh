@@ -5,7 +5,7 @@ set -euo pipefail
 stdin_payload="$(cat 2>/dev/null || true)"
 
 # Zero-impact guard for manual/non-worker sessions.
-if [[ "${ORCA_MODULE_DEV_WORKER:-0}" != "1" ]]; then
+if [[ "${ORCA_CROSS_HARNESS_WORKER:-0}" != "1" ]]; then
   printf '{}\n'
   exit 0
 fi

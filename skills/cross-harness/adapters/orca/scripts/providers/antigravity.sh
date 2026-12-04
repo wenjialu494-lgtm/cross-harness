@@ -6,7 +6,7 @@
 # Guard model (verified against agy hooks docs + live runs):
 #   * agy never loads hooks from --settings, so the worker guard is installed once as a named
 #     global hook (~/.gemini/config/hooks.json -> "cross-harness-orca-worker"). Both handlers are
-#     no-ops unless ORCA_MODULE_DEV_WORKER=1, so human agy sessions are unaffected.
+#     no-ops unless ORCA_CROSS_HARNESS_WORKER=1, so human agy sessions are unaffected.
 #   * Per worker state travels through env vars set in the launch command:
 #       ORCA_WORKER_GUARD_ID   -> agy-stop-hook.sh / worker-stop-hook.sh state file
 #       ORCA_AGY_POLICY_FILE   -> agy-pre-tool-guard.sh role policy (command allowlist, write gate)
@@ -17,7 +17,7 @@
 provider_antigravity_display() { printf 'Antigravity'; }
 
 # Model id decides the family: agy also serves Claude models, which must count as Anthropic
-# for the cross-family review guard. Override with MODULE_DEV_FAMILY_ANTIGRAVITY if needed.
+# for the cross-family review guard. Override with CROSS_HARNESS_FAMILY_ANTIGRAVITY if needed.
 provider_antigravity_family() {
   case "${1:-}" in
     claude-*) printf 'anthropic' ;;
@@ -37,10 +37,10 @@ provider_antigravity_valid_effort() {
   case "$1" in low|medium|high|xhigh|max) return 0 ;; *) return 1 ;; esac
 }
 
-# Model ids from `agy models` (first column). Override the lister with MODULE_DEV_ANTIGRAVITY_MODEL_LIST_CMD.
+# Model ids from `agy models` (first column). Override the lister with CROSS_HARNESS_ANTIGRAVITY_MODEL_LIST_CMD.
 provider_antigravity_model_recognized() {
   local model="$1" command output rc
-  command="${MODULE_DEV_ANTIGRAVITY_MODEL_LIST_CMD:-}"
+  command="${CROSS_HARNESS_ANTIGRAVITY_MODEL_LIST_CMD:-}"
   if [[ -z "$command" ]]; then
     command -v agy >/dev/null 2>&1 || { preflight_unavailable "$model" "agy models (agy not on PATH)"; return 0; }
     command="agy models | cut -f1"
@@ -90,7 +90,7 @@ provider_antigravity_build_command() {
     worker_tmp_dir="$(_agy_worker_tmp_dir "$guard_id")"
   fi
   local env_vars=(
-    "ORCA_MODULE_DEV_WORKER=1"
+    "ORCA_CROSS_HARNESS_WORKER=1"
     "ORCA_WORKER_GUARD_ID=$(shell_quote "$guard_id")"
     "ORCA_WORKER_PROVIDER=antigravity"
     "ORCA_AGY_POLICY_FILE=$(shell_quote "$(_agy_policy_file "$guard_id")")"
@@ -110,7 +110,7 @@ provider_antigravity_build_command() {
     elif [[ "$suffix" != "$effort" ]]; then
       # Only an explicitly configured effort can contradict the model id; the profile default is not a choice.
       local effort_key
-      effort_key="$(module_dev_var_name antigravity effort "${profile:-standard}")"
+      effort_key="$(cross_harness_var_name antigravity effort "${profile:-standard}")"
       [[ -n "${!effort_key:-}" || -n "$(get_provider_cli effort antigravity)" ]] \
         && echo "WARN: antigravity model '$model' already encodes effort=$suffix; configured effort=$effort is not passed (pick a model id that matches, e.g. ...-$effort)." >&2
     fi
@@ -181,7 +181,7 @@ provider_antigravity_post_start() { return 0; }
 
 # Global named hook entry (idempotent, only touches its own key, atomic write).
 _agy_install_global_hooks() {
-  local hooks_file="${MODULE_DEV_AGY_HOOKS_FILE:-${HOME:-}/.gemini/config/hooks.json}"
+  local hooks_file="${CROSS_HARNESS_AGY_HOOKS_FILE:-${HOME:-}/.gemini/config/hooks.json}"
   [[ -n "$hooks_file" ]] || return 0
   mkdir -p "$(dirname "$hooks_file")"
   python3 - "$hooks_file" "$SCRIPT_DIR/agy-pre-tool-guard.sh" "$SCRIPT_DIR/agy-stop-hook.sh" <<'PY'
@@ -263,7 +263,7 @@ IMPLEMENT = [
     "python3", ".venv/bin/python", "mkdir", "cp", "mv",
 ]
 VALIDATOR_EXTRA = ["curl", "orca browser", "orca computer"]
-# module-dev Core #6: workers never fetch/pull/merge/rebase/push/checkout.
+# cross-harness Core #6: workers never fetch/pull/merge/rebase/push/checkout.
 DENY = ["git push", "git fetch", "git pull", "git merge", "git rebase", "git checkout"]
 
 allow = GIT_READ + READERS + VERIFY + ORCA

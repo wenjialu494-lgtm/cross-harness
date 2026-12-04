@@ -3,7 +3,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-export MODULE_DEV_RESOLVE_PROJECT_CONFIG_SCRIPT="$SCRIPT_DIR/resolve-project-config.sh"
+export CROSS_HARNESS_RESOLVE_PROJECT_CONFIG_SCRIPT="$SCRIPT_DIR/resolve-project-config.sh"
 
 exec python3 - "$@" <<'PY'
 import json
@@ -24,8 +24,8 @@ def print_help():
         "Usage: resolve-env-facts.sh [--repo <dir>] [--file <explicit_path>] [--json] [--quiet] [-h|--help]\n\n"
         "Precedence (first hit wins; explicit cli/env/config missing or directory fails without fallback):\n"
         "  1. --file <path>                                        (source: cli)\n"
-        "  2. MODULE_DEV_ENV_FACTS_FILE                            (source: env)\n"
-        "  3. .module-dev.toml/.module-dev.json env_facts_path     (source: config)\n"
+        "  2. CROSS_HARNESS_ENV_FACTS_FILE                            (source: env)\n"
+        "  3. .cross-harness.toml/.cross-harness.json env_facts_path     (source: config)\n"
         "  4. <repo>/02document/环境事实清单.md                      (source: legacy_02document)\n"
         "  5. <repo>/docs/环境事实清单.md                            (source: docs_zh)\n"
         "  6. <repo>/docs/env-facts.md                             (source: docs_en)\n"
@@ -147,7 +147,7 @@ def main():
             sys.stdout.write(resolved + "\n")
         sys.exit(0)
 
-    env_file = os.environ.get("MODULE_DEV_ENV_FACTS_FILE", "").strip()
+    env_file = os.environ.get("CROSS_HARNESS_ENV_FACTS_FILE", "").strip()
     if env_file:
         resolved, err = resolve_explicit(env_file, repo_real)
         if err is not None:
@@ -168,8 +168,8 @@ def main():
             sys.stdout.write(resolved + "\n")
         sys.exit(0)
 
-    # Level 3: repository config (.module-dev.toml / .module-dev.json) env_facts_path
-    cfg_resolver = os.environ.get("MODULE_DEV_RESOLVE_PROJECT_CONFIG_SCRIPT", "")
+    # Level 3: repository config (.cross-harness.toml / .cross-harness.json) env_facts_path
+    cfg_resolver = os.environ.get("CROSS_HARNESS_RESOLVE_PROJECT_CONFIG_SCRIPT", "")
     if not cfg_resolver or not os.path.isfile(cfg_resolver):
         die_usage("resolve-project-config.sh not found")
     cfg_res = subprocess.run(
