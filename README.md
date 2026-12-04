@@ -103,13 +103,42 @@ skills/cross-harness/scripts/validate-gates.sh --list-gates --repo /path/to/your
 bash tests/run-all.sh
 ```
 
-## 目标仓库产出物与目录布局
+## 产出物与自动报告体系
 
-在任意业务仓库使用 Cross-Harness 时，所有过程档案、门禁证据、事件流与看板状态均按确定性路径沉淀：
+在任意业务仓库使用 Cross-Harness 时，所有过程档案、门禁证据、事件流与运维分析报告均按确定性路径沉淀，拒绝“聊完就忘、无据可查”。
+
+### 1. 六类核心产出物报告
+
+| 报告类型 | 落盘位置 / 载体 | 生成与查看命令 | 核心内容 |
+| --- | --- | --- | --- |
+| **任务交付与变更报告** | `docs/<task_dir>/`（LIGHT 仅 `task_record.md`；STANDARD 含 `03/04/06`；FULL 另含 `07-上线变更总结.md` 与 `ddl/`） | 随生命周期阶段由 `records` 轻量代理按模板沉淀 | 风险定级卡、需求覆盖矩阵、冻结测试用例、代码评审记录、上线变更与回滚总结 |
+| **自动事件流与跨模型度量报告** | `<task_dir>/evidence/events.jsonl`、`<task_dir>/06-过程记录.md` | `render-metrics.sh render-log --task-dir <task_dir>`<br>`render-metrics.sh metrics --group-by role-provider-model --json <repo>` | 幂等回填 `06-过程记录.md` 事实区；跨模型/跨角色汇总耗时、Token、门禁结果、打回与升档统计 |
+| **机械门禁与黑盒实测验收报告** | `<task_dir>/evidence/gates.json`、`<task_dir>/evidence/evidence.json`（含截图/trace） | `skills/cross-harness/scripts/validate-gates.sh <task_dir> --repo <repo> --emit-events` | 白盒结构化门禁（`G4/G6/G7/G8/G9` + 插件）与黑盒 Validator 真浏览器 Playwright/视觉巡检证据（两者严格解耦） |
+| **跨仓库缺陷逃逸分析报告** | 基于各任务 `08-Bug修复记录.md` 实时聚合（支持 JSON / 文本） | `skills/cross-harness/scripts/defect-escape-report.sh <repo> [--since YYYY-MM-DD] [--json]` | 按 `found_stage` 统计开发/评审/验收/线上逃逸率、高频重复根因告警、未闭合回归钩子清单 |
+| **环境事实防漂移巡检报告** | `docs/env-facts.md`（7 级路径自动发现） | `skills/cross-harness/scripts/check-env-facts.sh --repo <repo> --run-checks` | 只读白名单巡检运行环境与依赖版本，输出 `FRESH` / `STALE` / `DRIFT` 状态与偏离详情 |
+| **框架自测与 A/B 实测基准报告** | `tests/run-all.sh`、[`benchmarks/python-expense-ab/`](./benchmarks/python-expense-ab/README.md) | `bash tests/run-all.sh` | 98 组核心微内核单测 + 64 组集成回归套件清单，以及可复现 Python A/B 对抗实测数据 |
+
+### 2. 常用报告一键生成示例
+
+```bash
+# 1. 将事件流自动渲染回 06-过程记录.md（幂等更新事实区块，不覆盖人工总结）
+skills/cross-harness/adapters/orca/scripts/render-metrics.sh render-log --task-dir docs/T001-demo
+
+# 2. 按「角色 × Provider × 模型」输出跨模型效能与打回率度量报告（支持 --since / --until / --json）
+skills/cross-harness/adapters/orca/scripts/render-metrics.sh metrics --group-by role-provider-model /path/to/your-repo
+
+# 3. 聚合全仓库缺陷逃逸率与未闭环回归钩子（CI 门禁可加 --json）
+skills/cross-harness/scripts/defect-escape-report.sh /path/to/your-repo
+
+# 4. 生成/校验任务级机械门禁报告并追加事件总线
+skills/cross-harness/scripts/validate-gates.sh docs/T001-demo --repo /path/to/your-repo --emit-events
+```
+
+### 3. 目标仓库产出物目录布局
 
 ```text
 your-project/
-├── .cross-harness.toml                         # 仓库级配置 (stack / commands / gates / tracker / runner)
+├── .cross-harness.toml                      # 仓库级配置 (stack / commands / gates / tracker / runner)
 ├── docs/
 │   ├── env-facts.md                         # 运行时环境事实清单 (check-env-facts.sh 只读巡检)
 │   └── T001-任务标题/                        # 任务过程档案目录 (<task_dir>)
@@ -118,6 +147,7 @@ your-project/
 │       ├── 03-开发设计.md                    #   定级卡 + I3 Fix-Plan + 需求覆盖矩阵
 │       ├── 04-测试用例.md                    #   冻结用例表 + 追加式执行结果
 │       ├── 06-过程记录.md                    #   评审记录 + 自动渲染事实区块 + 变更总结
+│       ├── 07-上线变更总结.md                 #   FULL 档独立上线与回滚变更报告
 │       ├── 08-Bug修复记录.md                 #   按需缺陷记录与 G9 逃逸闭合字段
 │       └── evidence/
 │           ├── gates.json                   #   结构化门禁证据 (design_review / python_pytest / ...)

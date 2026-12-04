@@ -72,6 +72,43 @@ skills/cross-harness/scripts/validate-gates.sh --list-gates --repo /path/to/repo
 bash tests/run-all.sh
 ```
 
+---
+
+## Deliverables & Automated Reports
+
+Cross-Harness persists deterministic engineering records, verification evidence, and operational analytics reports inside every target repository:
+
+| Report Type | Artifact Location | Command | What It Captures |
+| --- | --- | --- | --- |
+| **Task Delivery & Change Report** | `docs/<task_dir>/` (`task_record.md` for LIGHT; `03/04/06` for STANDARD; plus `07-上线变更总结.md` & `ddl/` for FULL) | Maintained per stage via lightweight `records` worker | `L/I` risk tiering card, requirement coverage matrix, frozen test cases, review log, release/rollback summary |
+| **Event Bus & Cross-Model Metrics Report** | `<task_dir>/evidence/events.jsonl`, `<task_dir>/06-过程记录.md` | `render-metrics.sh render-log --task-dir <task_dir>`<br>`render-metrics.sh metrics --group-by role-provider-model --json <repo>` | Idempotent factual log rendering; cross-model latency, token usage, gate outcomes, rejection & escalation stats |
+| **Mechanical Gate & Blackbox Evidence Report** | `<task_dir>/evidence/gates.json`, `<task_dir>/evidence/evidence.json` (screenshots/traces) | `skills/cross-harness/scripts/validate-gates.sh <task_dir> --repo <repo> --emit-events` | Decoupled whitebox gate checks (`G4/G6/G7/G8/G9` + plugins) and blind Validator Playwright/visual evidence |
+| **Defect Escape Analytics Report** | Aggregated from `08-Bug修复记录.md` across the repo | `skills/cross-harness/scripts/defect-escape-report.sh <repo> [--json]` | Escape rate by `found_stage` (`DEV/REVIEW/ACCEPTANCE/UAT/PROD`), repeated root-cause alerts, unclosed regression hooks |
+| **Environment Drift Report** | `docs/env-facts.md` (7-level auto-discovery) | `skills/cross-harness/scripts/check-env-facts.sh --repo <repo> --run-checks` | Read-only whitelisted runtime checks reporting `FRESH`, `STALE`, or `DRIFT` |
+| **Self-Test & A/B Benchmark Reports** | `tests/run-all.sh`, [`benchmarks/python-expense-ab/`](./benchmarks/python-expense-ab/README.md) | `bash tests/run-all.sh` | 98 standalone microkernel tests + 64 integration suites + reproducible Python A/B adversarial benchmark |
+
+```text
+your-project/
+├── .cross-harness.toml                      # Repo config (stack / commands / gates / tracker / runner)
+├── docs/
+│   ├── env-facts.md                         # Runtime environment facts (checked via check-env-facts.sh)
+│   └── T001-task-title/                     # Per-task archive (<task_dir>)
+│       ├── task_record.md                   #   LIGHT tier single-file record
+│       ├── task_plan.md                     #   STANDARD/FULL stage state & decisions
+│       ├── 03-开发设计.md                    #   Tiering card + I3 Fix-Plan + coverage matrix
+│       ├── 04-测试用例.md                    #   Frozen test cases + append-only execution log
+│       ├── 06-过程记录.md                    #   Reviews + auto-rendered event block + change summary
+│       ├── 07-上线变更总结.md                 #   FULL tier release & rollback change report
+│       ├── 08-Bug修复记录.md                 #   Defect records + G9 escape-closure fields
+│       └── evidence/
+│           ├── gates.json                   #   Structured whitebox gate evidence
+│           ├── evidence.json                #   Blackbox Validator Playwright/screenshot manifest (G4)
+│           └── events.jsonl                 #   Auto-redacted event bus for render-metrics.sh
+└── .cross-harness/
+    ├── tasks/<task_id>.json                 # Local tracker state & deliverables (omitted for github/mcp)
+    └── runs/<run_id>.json                   # Headless dispatch token & timing records
+```
+
 ## License
 
 [MIT](./LICENSE)
