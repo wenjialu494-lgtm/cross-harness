@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# watchdog-worker.sh — non-destructive anti-early-stop runtime watchdog for Orca workers.
+# watchdog-worker.sh — anti-early-stop runtime watchdog for Orca workers.
 # Zero model switching: operates strictly on the existing worker terminal.
 # Zero mailbox mutation: checks Orca via --peek ONLY (never bare check or --ack).
+# Auto-closes the worker terminal process on worker_done / task_status=completed by default
+# (never touches worktree/branch/reports; never closes on question/escalation/errors/timeout;
+# opt out with --keep-terminal or ORCA_AUTO_CLOSE_ON_DONE=0).
 # Exit codes:
 #   0 = matching worker_done / escalation / question arrived (or task already completed/failed/cancelled)
 #   2 = timeout_ms elapsed without completion
@@ -12,7 +15,7 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: watchdog-worker.sh --dispatch <dispatch_id> --task <task_id> [--terminal <handle>] [--run <run_id>] [--max-nudges <n=3>] [--idle-grace-sec <n=20>] [--poll-sec <n=5>] [--timeout-ms <n=900000>]
+Usage: watchdog-worker.sh --dispatch <dispatch_id> --task <task_id> [--terminal <handle>] [--run <run_id>] [--max-nudges <n=3>] [--idle-grace-sec <n=20>] [--poll-sec <n=5>] [--timeout-ms <n=900000>] [--keep-terminal|--auto-close]
 EOF
 }
 
@@ -24,6 +27,7 @@ MAX_NUDGES="3"
 IDLE_GRACE_SEC="20"
 POLL_SEC="5"
 TIMEOUT_MS="900000"
+AUTO_CLOSE_ON_DONE="${ORCA_AUTO_CLOSE_ON_DONE:-1}"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -35,6 +39,8 @@ while [[ $# -gt 0 ]]; do
     --idle-grace-sec) IDLE_GRACE_SEC="${2:-}"; shift 2 ;;
     --poll-sec) POLL_SEC="${2:-}"; shift 2 ;;
     --timeout-ms) TIMEOUT_MS="${2:-}"; shift 2 ;;
+    --keep-terminal) AUTO_CLOSE_ON_DONE="0"; shift ;;
+    --auto-close) AUTO_CLOSE_ON_DONE="1"; shift ;;
     --help|-h) usage; exit 0 ;;
     *) echo "Unknown argument: $1" >&2; usage >&2; exit 3 ;;
   esac
@@ -217,6 +223,21 @@ gte_float() {
   python3 -c 'import sys; sys.exit(0 if float(sys.argv[1]) >= float(sys.argv[2]) - 1e-9 else 1)' "$1" "$2"
 }
 
+maybe_auto_close_terminal() {
+  local event_text="$1"
+  [[ "$AUTO_CLOSE_ON_DONE" == "1" && -n "$HANDLE" ]] || return 0
+  case "$event_text" in
+    *"WATCHDOG_EVENT: worker_done "*|*"WATCHDOG_EVENT: task_status=completed "*)
+      if orca terminal close --terminal "$HANDLE" --json >/dev/null 2>&1; then
+        printf 'WATCHDOG_TERMINAL_CLOSED: terminal=%s task=%s\n' "$HANDLE" "$TASK_ID" >&2
+      else
+        printf 'WATCHDOG_TERMINAL_CLOSE_FAILED: terminal=%s task=%s\n' "$HANDLE" "$TASK_ID" >&2
+      fi
+      ;;
+  esac
+  return 0
+}
+
 start_ms="$(now_ms)"
 idle_secs="0"
 nudge_count=0
@@ -224,11 +245,13 @@ nudge_count=0
 while true; do
   if event_out="$(check_peek_event)"; then
     printf '%s\n' "$event_out"
+    maybe_auto_close_terminal "$event_out"
     exit 0
   fi
 
   if status_out="$(check_task_terminal_status)"; then
     printf '%s\n' "$status_out"
+    maybe_auto_close_terminal "$status_out"
     exit 0
   fi
 

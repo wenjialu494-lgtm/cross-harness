@@ -23,8 +23,9 @@
    - **与人工会话 100% 隔离**：首先检查 `ORCA_CROSS_HARNESS_WORKER=1`；人工/非 worker 会话立即输出 `{}` 并返回 `0`。
    - **只读核验 Orca 状态**：仅通过 `orca orchestration check [--run <runId>] --all --json`、`inbox` 与 `task-list` 只读查询（绝不执行 `--ack` 或裸 `check`）。若已检测到 `worker_done`/`escalation`/`question` 或任务进入终态，则自动清理守卫文件并返回 `0`（`{}`）。
    - **自动拦停 + 确定性升级**：前 2 次过早停止（`ORCA_STOP_HOOK_MAX_NUDGES=2`）自动返回 `{"decision":"block","reason":...}` 迫使 CLI 立刻续跑；到达上限（或命中 `401 Unauthorized`、`context_length_exceeded`、`maximum context length`、`workspace path restrictions` 等硬错误时立即触发）由 Hook 确定性向 Orca 发送携带 `taskId` 与末条消息摘录的 `escalation`，标记 `escalated: true` 后返回 `0`（`{}`）。即便遇到服务端重启或工具调用丢失，也不会出现静默停止。
-1. **事件驱动完成 + 防早停监护（主链路）**：派发后必须在同一回合立即后台挂起 `scripts/dispatch-watch.sh [--no-watchdog] <dispatch_id> <task_id> [spec_file]`（退出码：`0` = 收到事件/任务终态，`2` = 超时，`3` = 启动门失败，`4` = 硬错误立即退出，`5` = 自动催促耗尽）。
+1. **事件驱动完成 + 防早停监护（主链路）**：派发后必须在同一回合立即后台挂起 `scripts/dispatch-watch.sh [--no-watchdog] [--keep-terminal] <dispatch_id> <task_id> [spec_file]`（退出码：`0` = 收到事件/任务终态，`2` = 超时，`3` = 启动门失败，`4` = 硬错误立即退出，`5` = 自动催促耗尽）。
    - 默认 `dispatch-watch.sh` 串联 `unstick-worker.sh` → `scripts/watchdog-worker.sh --dispatch <dispatch_id> --task <task_id>`（传 `--no-watchdog` 或设 `ORCA_DISABLE_WATCHDOG=1` 可回退到 `await-worker.sh`）。
+   - **收到 `worker_done` 自动关闭终端（默认开启，与 worktree 清理彻底解耦）**：当 `watchdog-worker.sh` 观测到 `worker_done` 或 `task_status=completed` 时，默认自动调用 `orca terminal close --terminal <handle>` 关闭该 worker 终端进程（stderr 记录 `WATCHDOG_TERMINAL_CLOSED`，**绝不触碰 worktree、分支或报告**），避免面板残留僵尸终端与上下文污染；收到 `question` / `escalation` / 超时 / 硬错误 / 催促耗尽 / `task_status=failed|cancelled` 时绝不关闭以保留排查现场；需要复用同一终端时传 `--keep-terminal` 或设 `ORCA_AUTO_CLOSE_ON_DONE=0`。
    - **Watchdog 不变量**：**零模型切换**（只对既有 worker 终端操作，绝不更换或降级已配置模型）与**零邮箱副作用**（仅用 `orca orchestration check --peek --types worker_done,escalation,question --json` + `task-list` 检查，绝不跑裸 `check` 或 `--ack`）。
    - **Watchdog 退出行为**：检测到活跃运行指示（`Working`、`esc to interrupt`、`Hatching`、`Sprouting`、`Thinking`、`Sautéed`、`• Explored`、`• Ran `）时持续重置空闲计时；遇到 `401 Unauthorized`、`502 Bad Gateway`、`503 Service Unavailable`、`context_length_exceeded`、`maximum context length` 或 `workspace path restrictions` 立即返回 `4`（`WATCHDOG_HARD_ERROR`）；其余情况在空闲提示符持续 `--idle-grace-sec`（默认 20s）且未发 `worker_done` 时，通过 `orca terminal send --enter` 最多发送 `--max-nudges`（默认 3 次）递进中文催促，耗尽仍无响应则返回 `5`（`WATCHDOG_EXHAUSTED`）。
    - **单终端单 `--wait`**：严禁对同一终端并发挂两个 `--wait` 监听器；并行多个 worker 时，只保留一个不带 `--match-taskid` 的监听器，每收到一条消息后再重新挂起。
@@ -54,13 +55,13 @@
 
 遇到 API 5xx、网络中断、启动失败或工具崩溃时，统一通过 `ask`/`escalation` 上报，并将精确报错输出记入 `06-过程记录.md`。此类故障既不算实现失败，也不算代码评审缺陷。严禁私自设定“试了 N 次就悄悄放弃”的静默上限，必须显式升级上报。
 
-## 收尾清理（验证并合并后执行）
+## 收尾清理（worktree 须在验证并合并后执行）
 
-清理绝不能作为收到 `worker_done` 后的自动反射动作，必须按顺序完成：
+**关闭终端进程 ≠ 清理 worktree**：`watchdog-worker.sh` 收到 `worker_done` 后可自动关闭该 worker 终端进程，但 **worktree 清理绝不能作为收到 `worker_done` 后的自动反射动作**，必须按顺序完成：
 1. 在 worktree 仍存在时，先回收报告、diff 与全部验证证据。
 2. 确认验证已通过，且所有代码提交均已合并进用户选定的 `<目标分支>`（仅已验证的纯报告任务才可传 `--allow-no-code`）。
 3. 将需归档的报告与证据复制到正式任务档案目录，且不覆盖内容不同的既有文件。
-4. 先关闭对应的命名 agent 终端，再运行：
+4. 若终端此前传了 `--keep-terminal` 仍未关闭，先关闭对应的命名 agent 终端（`scripts/stop-workers.sh`），再运行：
    ```bash
    scripts/cleanup-worker.sh --worktree <path> --merged-into <目标分支> --reports-dest <archive-dir> [--allow-no-code]
    ```

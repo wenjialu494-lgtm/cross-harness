@@ -14,6 +14,7 @@
 ## 实现 `worker_done` 后核对
 
 - [ ] `taskId` / `dispatchId` 匹配；diff 严格在指派范围内，无无关或过程文件污染。
+- [ ] **立即关闭已完成子终端**：每阶段收到 `worker_done` 并完成产出回收与 `--ack <deliveryId>` 后，立即执行 `orca terminal close --terminal <handle>` 关闭该 worker 终端，不把已完成子对话长期挂在工作区中。
 - [ ] 行为改动具备可执行 RED→GREEN 证据（后端用栈对应 runner；DEV 与白盒 Review 不重复跑全量 Playwright，UI 真浏览器验收统一后置到独立黑盒 Validator）；**严禁 `git add -A / . / --all / -u` 与 `git commit -a`**——独立 worktree worker 仅在自身分支按精准路径提交，同 worktree 并发写（`--no-commit`）由 Supervisor 串行执行 `git add -- <files>` + `git commit --only -m "<中文>" -- <files>`。
 - [ ] 涉及 `templates/**` 含渲染级测试（G1），涉及前后端 URL 含契约交叉校验（G2）；有新缺陷已记 `08-Bug修复记录.md`。
 - [ ] 如遇 idle-without-worker_done，已从终端回收证据并由 Supervisor 独立复跑验证。

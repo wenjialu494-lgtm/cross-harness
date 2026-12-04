@@ -245,7 +245,7 @@ VERIFY = [
     "python3 -m pytest", "python -m pytest", ".venv/bin/python -m pytest", ".venv/bin/pytest",
     "python3 -m unittest", ".venv/bin/python -m unittest",
     "python3 -m compileall", ".venv/bin/python -m compileall",
-    "pnpm test", "pnpm run test", "npm test", "npx playwright test", "npx vitest",
+    "pnpm test", "pnpm run test", "npm test", "npx vitest",
 ]
 ORCA = [
     "orca status",
@@ -262,15 +262,28 @@ IMPLEMENT = [
     "./mvnw", "./gradlew", "gradle", "npm run", "pnpm", "npx tsc", "go test", "cargo test",
     "python3", ".venv/bin/python", "mkdir", "cp", "mv",
 ]
-VALIDATOR_EXTRA = ["curl", "orca browser", "orca computer"]
+VALIDATOR_EXTRA = [
+    "curl", "orca browser", "orca computer",
+    "npx playwright test", "pnpm playwright", "pnpm test:dev", "pnpm run test:dev",
+]
 # cross-harness Core #6: workers never fetch/pull/merge/rebase/push/checkout.
+# cross-harness Core #3: full Playwright/E2E suites belong exclusively to validator;
+# white-box reviewer never runs Playwright at all.
 DENY = ["git push", "git fetch", "git pull", "git merge", "git rebase", "git checkout"]
+E2E_FULL_DENY = [
+    "pnpm test:dev", "pnpm run test:dev", "npm run test:dev",
+    "pnpm test:e2e", "pnpm run test:e2e", "npm run test:e2e",
+]
+REVIEWER_PLAYWRIGHT_DENY = ["npx playwright", "pnpm playwright", "playwright"] + E2E_FULL_DENY
 
 allow = GIT_READ + READERS + VERIFY + ORCA
 if role != "diagnosis":
     allow += EDITORS
 if role == "implementer":
     allow += IMPLEMENT
+    DENY = DENY + E2E_FULL_DENY
+if role == "reviewer":
+    DENY = DENY + REVIEWER_PLAYWRIGHT_DENY
 if role == "validator":
     allow += VALIDATOR_EXTRA
 if no_commit:

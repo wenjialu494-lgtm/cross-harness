@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# dispatch-watch.sh [--no-watchdog] [--task-dir <dir>] [--terminal <handle>] [--role <role>] [--stage <stage>] [--provider <provider>] [--model <model>] [--task-id <id>] <dispatch_id> <task_id> [spec_file]
+# dispatch-watch.sh [--no-watchdog] [--keep-terminal|--auto-close] [--task-dir <dir>] [--terminal <handle>] [--role <role>] [--stage <stage>] [--provider <provider>] [--model <model>] [--task-id <id>] <dispatch_id> <task_id> [spec_file]
 # 派遣后一键监督:先跑 unstick-worker 启动门(清警告/trust页+补投任务书),再挂 watchdog-worker
-# 防早停监护(或 --no-watchdog / ORCA_DISABLE_WATCHDOG=1 时回退 await-worker)。
+# 防早停监护(收到 worker_done/completed 默认自动关闭该 worker 终端进程，不触碰 worktree；传 --keep-terminal 或 ORCA_AUTO_CLOSE_ON_DONE=0 可保留终端；--no-watchdog 或 ORCA_DISABLE_WATCHDOG=1 时回退 await-worker)。
 # 退出码: 0=收到 worker_done/escalation/question 或任务终态, 2=超时,
 #         3=启动门失败(不挂监听,按启动故障处理), 4=硬错误立即退出, 5=自动催促耗尽
 # 由 Supervisor 以后台 Bash 任务运行(run_in_background),退出时 harness 唤醒 Supervisor。
@@ -11,6 +11,8 @@
 set -u
 
 NO_WATCHDOG="${ORCA_DISABLE_WATCHDOG:-0}"
+CLI_KEEP_TERMINAL="0"
+CLI_AUTO_CLOSE="0"
 TASK_DIR="${CROSS_HARNESS_TASK_DIR:-}"
 CLI_TERMINAL=""
 CLI_ROLE=""
@@ -23,6 +25,8 @@ ARGS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --no-watchdog) NO_WATCHDOG="1"; shift ;;
+    --keep-terminal) CLI_KEEP_TERMINAL="1"; CLI_AUTO_CLOSE="0"; shift ;;
+    --auto-close) CLI_AUTO_CLOSE="1"; CLI_KEEP_TERMINAL="0"; shift ;;
     --task-dir) [[ $# -ge 2 ]] || { echo "missing value for --task-dir" >&2; exit 2; }; TASK_DIR="$2"; shift 2 ;;
     --terminal) [[ $# -ge 2 ]] || { echo "missing value for --terminal" >&2; exit 2; }; CLI_TERMINAL="$2"; shift 2 ;;
     --role) [[ $# -ge 2 ]] || { echo "missing value for --role" >&2; exit 2; }; CLI_ROLE="$2"; shift 2 ;;
@@ -363,10 +367,11 @@ if [[ -z "$TASK_DIR" ]]; then
   if [[ "$NO_WATCHDOG" == "1" ]]; then
     exec "$DIR/await-worker.sh" --timeout-ms 900000 --match-taskid "$TASK_ID"
   fi
-  if [[ -n "$CLI_TERMINAL" ]]; then
-    exec "$DIR/watchdog-worker.sh" --dispatch "$DISPATCH" --task "$TASK_ID" --terminal "$CLI_TERMINAL"
-  fi
-  exec "$DIR/watchdog-worker.sh" --dispatch "$DISPATCH" --task "$TASK_ID"
+  wd_cmd=("$DIR/watchdog-worker.sh" --dispatch "$DISPATCH" --task "$TASK_ID")
+  [[ -n "$CLI_TERMINAL" ]] && wd_cmd+=(--terminal "$CLI_TERMINAL")
+  [[ "$CLI_KEEP_TERMINAL" == "1" ]] && wd_cmd+=(--keep-terminal)
+  [[ "$CLI_AUTO_CLOSE" == "1" ]] && wd_cmd+=(--auto-close)
+  exec "${wd_cmd[@]}"
 fi
 
 watch_out="$(mktemp)"
@@ -379,6 +384,8 @@ if [[ "$NO_WATCHDOG" == "1" ]]; then
 else
   wd_cmd=("$DIR/watchdog-worker.sh" --dispatch "$DISPATCH" --task "$TASK_ID")
   [[ -n "$CLI_TERMINAL" ]] && wd_cmd+=(--terminal "$CLI_TERMINAL")
+  [[ "$CLI_KEEP_TERMINAL" == "1" ]] && wd_cmd+=(--keep-terminal)
+  [[ "$CLI_AUTO_CLOSE" == "1" ]] && wd_cmd+=(--auto-close)
   "${wd_cmd[@]}" | tee "$watch_out"
   watch_rc=${PIPESTATUS[0]}
 fi

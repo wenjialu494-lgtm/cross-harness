@@ -10,7 +10,7 @@ trap 'rm -rf "$TMP"' EXIT
 # Each case must provide its own CROSS_HARNESS_* and ORCA_* values explicitly.
 while IFS= read -r ambient_var; do
   [[ -z "$ambient_var" ]] || unset "$ambient_var"
-done < <(env | awk -F= '/^(CROSS_HARNESS_|ORCA_SCOPE_FILE=|ORCA_WORKER_NO_COMMIT=|ORCA_CROSS_HARNESS_WORKER=|ORCA_AGY_POLICY_FILE=|ORCA_WORKER_GUARD_ID=)/ {print $1}')
+done < <(env | awk -F= '/^(CROSS_HARNESS_|ORCA_SCOPE_FILE=|ORCA_WORKER_NO_COMMIT=|ORCA_CROSS_HARNESS_WORKER=|ORCA_AGY_POLICY_FILE=|ORCA_WORKER_GUARD_ID=|ORCA_AUTO_CLOSE_ON_DONE=)/ {print $1}')
 
 export HOME="$TMP/home"
 export CROSS_HARNESS_CONFIG_REPO_ROOT="$TMP/config-root"
@@ -2065,6 +2065,87 @@ MOCK
   run_expect_status 0 "$dw_dir/dispatch-watch.sh" --no-watchdog dispatch_1 task_1
   assert_contains "$LAST_OUTPUT" "CALLED_AWAIT --timeout-ms 900000 --match-taskid task_1" \
     "dispatch-watch --no-watchdog falls back to await-worker"
+
+  run_expect_status 5 "$dw_dir/dispatch-watch.sh" --keep-terminal dispatch_1 task_1
+  assert_contains "$LAST_OUTPUT" "CALLED_WATCHDOG --dispatch dispatch_1 --task task_1 --keep-terminal" \
+    "dispatch-watch forwards --keep-terminal to watchdog-worker"
+}
+
+test_watchdog_auto_close_on_worker_done_and_opt_out() {
+  local ac_log="$TMP/watchdog-autoclose.log"
+
+  # 1. Default worker_done auto-closes terminal
+  : >"$ac_log"
+  run_expect_status 0 env \
+    PATH="$TMP/bin:$PATH" \
+    MOCK_ORCA_LOG="$ac_log" \
+    MOCK_PEEK_JSON='{"ok":true,"result":{"messages":[{"type":"worker_done","subject":"done","body":"ok","payload":"{\"taskId\":\"task_ac_1\"}"}]}}' \
+    "$ROOT/watchdog-worker.sh" --dispatch dispatch_ac_1 --task task_ac_1 --poll-sec 0.1 --timeout-ms 3000
+  assert_contains "$LAST_OUTPUT" "WATCHDOG_TERMINAL_CLOSED: terminal=term_test task=task_ac_1" \
+    "watchdog logs terminal closure on worker_done by default"
+  assert_contains "$(cat "$ac_log")" "terminal close --terminal term_test --json" \
+    "watchdog invokes orca terminal close on worker_done by default"
+
+  # 2. Default task_status=completed auto-closes terminal
+  : >"$ac_log"
+  run_expect_status 0 env \
+    PATH="$TMP/bin:$PATH" \
+    MOCK_ORCA_LOG="$ac_log" \
+    MOCK_PEEK_JSON='{"ok":true,"result":{"messages":[]}}' \
+    MOCK_TASK_LIST_JSON='{"ok":true,"result":{"tasks":[{"id":"task_ac_2","status":"completed"}]}}' \
+    "$ROOT/watchdog-worker.sh" --dispatch dispatch_ac_2 --task task_ac_2 --poll-sec 0.1 --timeout-ms 3000
+  assert_contains "$(cat "$ac_log")" "terminal close --terminal term_test --json" \
+    "watchdog auto-closes terminal on task_status=completed"
+
+  # 3. --keep-terminal prevents auto-close on worker_done
+  : >"$ac_log"
+  run_expect_status 0 env \
+    PATH="$TMP/bin:$PATH" \
+    MOCK_ORCA_LOG="$ac_log" \
+    MOCK_PEEK_JSON='{"ok":true,"result":{"messages":[{"type":"worker_done","subject":"done","body":"ok","payload":"{\"taskId\":\"task_ac_3\"}"}]}}' \
+    "$ROOT/watchdog-worker.sh" --dispatch dispatch_ac_3 --task task_ac_3 --keep-terminal --poll-sec 0.1 --timeout-ms 3000
+  assert_not_contains "$(cat "$ac_log")" "terminal close" \
+    "--keep-terminal skips terminal close on worker_done"
+
+  # 4. ORCA_AUTO_CLOSE_ON_DONE=0 prevents auto-close on worker_done
+  : >"$ac_log"
+  run_expect_status 0 env \
+    PATH="$TMP/bin:$PATH" \
+    MOCK_ORCA_LOG="$ac_log" \
+    ORCA_AUTO_CLOSE_ON_DONE=0 \
+    MOCK_PEEK_JSON='{"ok":true,"result":{"messages":[{"type":"worker_done","subject":"done","body":"ok","payload":"{\"taskId\":\"task_ac_4\"}"}]}}' \
+    "$ROOT/watchdog-worker.sh" --dispatch dispatch_ac_4 --task task_ac_4 --poll-sec 0.1 --timeout-ms 3000
+  assert_not_contains "$(cat "$ac_log")" "terminal close" \
+    "ORCA_AUTO_CLOSE_ON_DONE=0 skips terminal close on worker_done"
+
+  # 5. question, escalation, and task_status=failed MUST NOT close terminal
+  : >"$ac_log"
+  run_expect_status 0 env \
+    PATH="$TMP/bin:$PATH" \
+    MOCK_ORCA_LOG="$ac_log" \
+    MOCK_PEEK_JSON='{"ok":true,"result":{"messages":[{"type":"question","subject":"q","body":"need input","payload":"{\"taskId\":\"task_ac_5\"}"}]}}' \
+    "$ROOT/watchdog-worker.sh" --dispatch dispatch_ac_5 --task task_ac_5 --poll-sec 0.1 --timeout-ms 3000
+  assert_not_contains "$(cat "$ac_log")" "terminal close" \
+    "watchdog keeps terminal open on question"
+
+  : >"$ac_log"
+  run_expect_status 0 env \
+    PATH="$TMP/bin:$PATH" \
+    MOCK_ORCA_LOG="$ac_log" \
+    MOCK_PEEK_JSON='{"ok":true,"result":{"messages":[{"type":"escalation","subject":"esc","body":"blocked","payload":"{\"taskId\":\"task_ac_6\"}"}]}}' \
+    "$ROOT/watchdog-worker.sh" --dispatch dispatch_ac_6 --task task_ac_6 --poll-sec 0.1 --timeout-ms 3000
+  assert_not_contains "$(cat "$ac_log")" "terminal close" \
+    "watchdog keeps terminal open on escalation"
+
+  : >"$ac_log"
+  run_expect_status 0 env \
+    PATH="$TMP/bin:$PATH" \
+    MOCK_ORCA_LOG="$ac_log" \
+    MOCK_PEEK_JSON='{"ok":true,"result":{"messages":[]}}' \
+    MOCK_TASK_LIST_JSON='{"ok":true,"result":{"tasks":[{"id":"task_ac_7","status":"failed"}]}}' \
+    "$ROOT/watchdog-worker.sh" --dispatch dispatch_ac_7 --task task_ac_7 --poll-sec 0.1 --timeout-ms 3000
+  assert_not_contains "$(cat "$ac_log")" "terminal close" \
+    "watchdog keeps terminal open on task_status=failed"
 }
 
 test_dispatch_task_verifies_active_markers_and_create_task_discipline() {
@@ -3898,6 +3979,7 @@ run_test test_watchdog_nudge_then_done_without_ack
 run_test test_watchdog_exhausted_after_max_nudges
 run_test test_watchdog_hard_error_immediate_bailout
 run_test test_dispatch_watch_wiring_and_no_watchdog_fallback
+run_test test_watchdog_auto_close_on_worker_done_and_opt_out
 run_test test_dispatch_task_verifies_active_markers_and_create_task_discipline
 run_test test_create_workers_cwd_preserves_model
 run_test test_worker_stop_hook_and_wiring

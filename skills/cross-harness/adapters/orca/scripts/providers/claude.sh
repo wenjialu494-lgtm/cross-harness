@@ -11,7 +11,7 @@ _CLAUDE_GIT_READ="Bash(git status:*),Bash(git status),Bash(git diff:*),Bash(git 
 _CLAUDE_ORCA_READ_WRITE="Bash(orca status:*),Bash(orca orchestration check:*),Bash(orca orchestration send:*),Bash(orca orchestration ask:*),Bash(orca orchestration reply:*),Bash(orca orchestration task-update:*),Bash(orca orchestration inbox:*)"
 
 _claude_reviewer_allowed_tools() {
-  printf '%s' "Read,Glob,Grep,Edit,Write,${_CLAUDE_GIT_READ},Bash(rg:*),Bash(sed:*),Bash(awk:*),Bash(ls:*),Bash(ls),Bash(wc:*),Bash(bash -n:*),Bash(./test-scripts.sh*),Bash(mvn:*),Bash(JAVA_HOME=* mvn:*),Bash(xmllint:*),Bash(ruby:*),Bash(pytest:*),Bash(python3 -m pytest:*),Bash(python -m pytest:*),Bash(.venv/bin/python -m pytest:*),Bash(.venv/bin/pytest:*),Bash(PYTHONDONTWRITEBYTECODE=1 pytest:*),Bash(PYTHONDONTWRITEBYTECODE=1 python3 -m pytest:*),Bash(PYTHONDONTWRITEBYTECODE=1 .venv/bin/pytest:*),Bash(PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest:*),Bash(python3 -m unittest:*),Bash(.venv/bin/python -m unittest:*),Bash(python3 -m compileall:*),Bash(.venv/bin/python -m compileall:*),Bash(pnpm test:*),Bash(pnpm run test:*),Bash(npm test:*),Bash(npx playwright test:*),Bash(npx vitest:*),${_CLAUDE_ORCA_READ_WRITE}"
+  printf '%s' "Read,Glob,Grep,Edit,Write,${_CLAUDE_GIT_READ},Bash(rg:*),Bash(sed:*),Bash(awk:*),Bash(ls:*),Bash(ls),Bash(wc:*),Bash(bash -n:*),Bash(./test-scripts.sh*),Bash(mvn:*),Bash(JAVA_HOME=* mvn:*),Bash(xmllint:*),Bash(ruby:*),Bash(pytest:*),Bash(python3 -m pytest:*),Bash(python -m pytest:*),Bash(.venv/bin/python -m pytest:*),Bash(.venv/bin/pytest:*),Bash(PYTHONDONTWRITEBYTECODE=1 pytest:*),Bash(PYTHONDONTWRITEBYTECODE=1 python3 -m pytest:*),Bash(PYTHONDONTWRITEBYTECODE=1 .venv/bin/pytest:*),Bash(PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest:*),Bash(python3 -m unittest:*),Bash(.venv/bin/python -m unittest:*),Bash(python3 -m compileall:*),Bash(.venv/bin/python -m compileall:*),Bash(pnpm test:*),Bash(pnpm run test:*),Bash(npm test:*),Bash(npx vitest:*),${_CLAUDE_ORCA_READ_WRITE}"
 }
 
 _claude_diagnosis_allowed_tools() {
@@ -29,7 +29,7 @@ _claude_implementer_allowed_tools() {
 }
 
 _claude_validator_allowed_tools() {
-  printf '%s,Bash(curl:*),Bash(orca browser:*),Bash(orca computer:*)' "$(_claude_reviewer_allowed_tools)"
+  printf '%s,Bash(npx playwright test:*),Bash(pnpm test:dev:*),Bash(pnpm run test:dev:*),Bash(curl:*),Bash(orca browser:*),Bash(orca computer:*)' "$(_claude_reviewer_allowed_tools)"
 }
 
 # provider_claude_allowed_tools <role>: honours --claude-allowed-tools override.

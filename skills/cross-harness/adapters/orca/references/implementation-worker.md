@@ -25,7 +25,7 @@
 2. 在修改生产行为前，先运行或保留必需的可执行 RED 证据。
 3. 实施使目标行为转 GREEN 的最小改动。
 4. 运行定向测试命令：[TARGETED_TEST_COMMANDS]。
-5. 在成本可控范围内运行回归或构建命令：[REGRESSION_OR_BUILD_COMMANDS]。
+5. 在成本可控范围内运行回归或构建命令：[REGRESSION_OR_BUILD_COMMANDS]（仅限类型检查、单元测试、构建等非全量浏览器回归；**全量真浏览器/Playwright 套件如 `pnpm test:dev`、`npm run test:e2e` 统一交由下游独立黑盒 Validator 执行，DEV 阶段严禁跑全量 Playwright**）。
 6. 模板与 URL 交付门禁（当你的 diff 触及以下文件时必填；不适用的项由 Supervisor 在派发时标为 N/A）：
    - Diff 触及服务端渲染模板（`templates/**`）：必须附渲染级测试（`WebContext` + 模板引擎实际 `process` 且无异常）；禁止仅用源码字符串 `contains` 充当模板证据。
    - Diff 新增或修改前端 ajax/fetch URL 或后端 `@RequestMapping`/路由：必须附契约交叉校验测试（校验前端 URL 与后端真实路由映射一致，如基于反射或路由表校验），禁止仅用字符串 `contains` 断言 URL。
@@ -42,6 +42,7 @@
 - **BLOCKED-RETIER**：解决问题需要改动 `Allowed files` / `ALLOWED_SCOPE` 之外的文件，或需要触及未在定级卡声明的 tripwire（`@Transactional`、`FOR UPDATE`、锁、`<insert`/`<update`/`<delete`、DDL、状态枚举/迁移分支或鉴权拦截器）。立即停工并携带精确 `file:line` 触发证据上报主控。
 
 禁止事项：
+- 严禁在 DEV 阶段运行全量真浏览器 / Playwright 回归套件（如 `pnpm test:dev`、`pnpm run test:dev`、`npm run test:e2e`、无目标文件的 `playwright test`）；全量浏览器回归与截图视觉验收统一由下游独立黑盒 Validator 执行（仅修 UI 交互 Bug 必须复现单条 RED 时，才可定向执行单个指定 spec 文件）。
 - 严禁执行 git fetch、pull、merge、rebase、push、reset、clean、checkout 或切换分支；严禁扩大范围、擅自重设已批准契约或修改本地密钥/配置。
 - 严禁在被分配的 worker worktree 分支之外提交。当本轮派发产出代码/测试改动时，任务书应明确是否需要提交以便合并前验证；若未指定提交步骤，则将改动保留在工作区并标记暂不可清理，供 Supervisor 在清理前提交/应用或保留 worktree。
 - 严禁关闭自身终端、执行 `orca worktree rm`、清理 worktree 或删除 worker 分支；由 Supervisor 回收所需证据并在验证和合并门禁通过后统一清理。
