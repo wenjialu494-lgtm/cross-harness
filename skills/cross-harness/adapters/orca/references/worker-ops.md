@@ -39,6 +39,8 @@
 
 ## 并行派发（同 worktree 并发写 & 独立 worktree 并发）
 
+派发前先按 [Worker 派发模式](../../../SKILL.md#worker-派发模式) 核对本机设置与用户当次指令。串行模式下逐个运行 worker。
+
 并发派发分两种模式，均要求并行子任务的 `Allowed files` 写范围**严格不相交**：
 
 1. **同 worktree 并发写（写并发、提交串行）**：适用于文件范围零重叠、且不会互相污染构建目录的并发任务（如 `implementer` + `records`，或改动不同模块的 2–3 个 worker）：
