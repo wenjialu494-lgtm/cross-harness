@@ -19,9 +19,24 @@
 - **强弱区分校验（防静默退化）**：reviewer provider 的 `CROSS_HARNESS_<PROVIDER>_MODEL_CRITICAL`（或 `EFFORT_CRITICAL`）应当**严格强于** `_STANDARD` 对应配置。若两者解析为相同模型且 `EFFORT_CRITICAL` 未高于 `EFFORT_STANDARD`，Supervisor 必须发出 `WARN` 提示“强评审未与常规评审拉开档差”，禁止静默当作强评审生效；确需同配置运行须经用户确认并按 `--allow-downgrade --downgrade-reason <reason>` 落档。
 - **持久化记录**：`RESOLUTION` 行不含 profile 与评审强度，因此每次定级与派发必须把 `review_strength`（以及 `complexity`/`impact`）记入 `task_plan.md` / `task_record.md` 与 `06-过程记录.md`。
 
-## 逐键解析优先级
+## 配置模式与解析优先级
 
-每个配置键独立解析，优先级从高到低依次为：
+支持两种配置模式（未启用 `~/.cross-harness/active-profile` 时保持传统逐键叠加模式不变）：
+
+### 1. 独立组合模式（`~/.cross-harness/active-profile`）
+
+当用户级指针文件 `~/.cross-harness/active-profile` 存在时启用：
+
+- **单一配置源**：`~/.cross-harness/active-profile` 仅存放单行安全组合名（匹配 `^[A-Za-z0-9][A-Za-z0-9._-]*$` 且不含 `..` 或路径分隔符，例如 `agy-main`），运行时仅读取 `~/.cross-harness/profiles/<名字>.env` 作为唯一角色/模型配置（含模型、替补、升档、`effort`、角色→provider 映射、模型族覆盖）。
+- **严格隔离**：激活模式下**不叠加** `~/.cross-harness/config.env`、当前仓库 `./.cross-harness.env` 或环境变量中的角色/模型/`effort`/族配置，同一进程重复载入切换组合时也会先清空上一轮配置键，防止切换残留。
+- **临时完整文件覆盖**：显式设置 `CROSS_HARNESS_CONFIG=/path/to/file.env` 时，临时改用该完整文件作为唯一配置源，**不会修改** `~/.cross-harness/active-profile` 指针，同样不叠加其他层级。
+- **CLI 显式选择优先**：`--provider <role>=<name>`、`--<provider>-model`、`--<provider>-effort` 等命令行参数仍具有最高优先级，可覆盖当前激活文件中的对应项。
+- **禁止隐式默认（Fail-Closed）**：激活模式下不再回退到内置默认角色映射（`codex`/`claude`）或内置默认 `effort`。当前调用所用角色（含 `validate-stage.sh` 校验的设计作者与设计评审角色）、模型、或 `effort` 缺失时直接报错阻断；`requirements`/`designer` 未单独声明时仍合法复用 `spec`；同一文件内具体档位键（如 `CROSS_HARNESS_PROVIDER_<ROLE>_<PROFILE>`）覆盖通用键（`CROSS_HARNESS_PROVIDER_<ROLE>`）。
+- **指针校验与同源审计**：`active-profile` 禁止空名、多行、路径穿越、缺失目标文件或坏链接；`RESOLUTION` 来源审计（`config:<path>` / `CLI`）与 `validate-stage.sh` 均只认当前激活文件；跨族互审约束保持不变。
+
+### 2. 传统逐键叠加模式（未启用 `active-profile`）
+
+当 `~/.cross-harness/active-profile` 不存在时，每个配置键独立解析，优先级从高到低依次为：
 
 1. CLI 传入的 worker 模型参数
 2. `$CROSS_HARNESS_CONFIG` 指定文件

@@ -17,6 +17,15 @@ export CROSS_HARNESS_CONFIG_REPO_ROOT="$TMP/config-root"
 export ORCA_WORKER_GUARD_DIR="$TMP/worker-guard"
 mkdir -p "$HOME" "$CROSS_HARNESS_CONFIG_REPO_ROOT" "$ORCA_WORKER_GUARD_DIR"
 
+# All real entrypoints use the same local registration fixtures in this offline suite.
+export CROSS_HARNESS_REQUIREMENT_ID=R1 CROSS_HARNESS_TASK_ID=T1
+mkdir -p "$TMP/board/.cross-harness/tasks"
+echo '{"schema_version":1,"tracker":{"type":"local"}}' >"$TMP/board/.cross-harness.json"
+for key in T1 T_CW T_DT; do
+  printf '{"task_id":"%s","status":"in_progress","title":"orca","requirement_id":"R1","dependencies":[],"acceptance":"verify dispatch"}' "$key" >"$TMP/board/.cross-harness/tasks/$key.json"
+done
+cd "$TMP/board"
+
 FAILURES=0
 LAST_OUTPUT=""
 
@@ -1279,19 +1288,19 @@ CROSS_HARNESS_CODEX_EFFORT_REQUIREMENTS=high
 CROSS_HARNESS_CLAUDE_FALLBACK_MODEL_REQUIREMENTS=fallback-claude-model
 CROSS_HARNESS_CLAUDE_EFFORT_REQUIREMENTS=high
 EOF
-  run_expect_status 2 env -i PATH="$PATH" HOME="$HOME" CROSS_HARNESS_CONFIG="$config" \
+  run_expect_status 2 env -i PATH="$PATH" HOME="$HOME" CROSS_HARNESS_REQUIREMENT_ID=R1 CROSS_HARNESS_TASK_ID=T1 CROSS_HARNESS_CONFIG="$config" \
     "$ROOT/create-workers.sh" --profile requirements --roles both --dry-run
   assert_contains "$LAST_OUTPUT" "no Codex model resolved" "fallback does not replace a missing primary without opt-in"
 }
 
 test_model_preflight_failure() {
-  run_expect_status 2 env -i PATH="$PATH" HOME="$HOME" \
+  run_expect_status 2 env -i PATH="$PATH" HOME="$HOME" CROSS_HARNESS_REQUIREMENT_ID=R1 CROSS_HARNESS_TASK_ID=T1 \
     CROSS_HARNESS_CODEX_MODEL_LIST_CMD="codex debug models" \
     "$ROOT/create-workers.sh" --profile requirements --roles implementer \
     --codex-model unrecognized-model
   assert_contains "$LAST_OUTPUT" "模型 unrecognized-model 未被 agent 识别,请检查配置或先在 agent 侧注册" "preflight rejects unregistered Codex models"
 
-  run_expect_status 2 env -i PATH="$PATH" HOME="$HOME" \
+  run_expect_status 2 env -i PATH="$PATH" HOME="$HOME" CROSS_HARNESS_REQUIREMENT_ID=R1 CROSS_HARNESS_TASK_ID=T1 \
     CROSS_HARNESS_CLAUDE_MODEL_LIST_CMD="printf 'test-claude-model\n'" \
     "$ROOT/create-workers.sh" --profile requirements --roles designer \
     --claude-model unrecognized-model
@@ -1321,7 +1330,7 @@ MOCK
 }
 
 test_preflight_timeout_is_bounded() {
-  run_expect_status 1 env -i PATH="/usr/bin:/bin" HOME="$HOME" \
+  run_expect_status 1 env -i PATH="/usr/bin:/bin" HOME="$HOME" CROSS_HARNESS_REQUIREMENT_ID=R1 CROSS_HARNESS_TASK_ID=T1 \
     CROSS_HARNESS_CODEX_MODEL_LIST_CMD="sleep 5" \
     CROSS_HARNESS_PREFLIGHT_TIMEOUT=1 \
     "$ROOT/create-workers.sh" --profile requirements --roles implementer \
@@ -1340,7 +1349,7 @@ exit 1
 MOCK
   chmod +x "$preflight"
 
-  run_expect_status 1 env -i PATH="/usr/bin:/bin" HOME="$HOME" \
+  run_expect_status 1 env -i PATH="/usr/bin:/bin" HOME="$HOME" CROSS_HARNESS_REQUIREMENT_ID=R1 CROSS_HARNESS_TASK_ID=T1 \
     CROSS_HARNESS_CODEX_MODEL_LIST_CMD="$preflight" \
     MOCK_PREFLIGHT_MARKER="$marker" \
     "$ROOT/create-workers.sh" --profile requirements --roles implementer \
@@ -3941,6 +3950,10 @@ test_pluggable_runner_and_orca_external_plugin() {
   assert_contains "$LAST_OUTPUT" '"playwright_allowed": false' "orca external runner disables playwright_allowed for reviewer"
 }
 
+test_active_profile_suite() {
+  run_expect_status 0 python3 -B "$ROOT/../../../../../tests/test_active_profile.py"
+}
+
 run_test() {
   local test_fn="$1"
   printf 'RUN %s\n' "$test_fn"
@@ -4012,6 +4025,7 @@ run_test test_cross_harness_phase3c
 run_test test_readonly_sandbox_tmp_and_bytecode_injection
 run_test test_validator_role_and_stage_support
 run_test test_pluggable_runner_and_orca_external_plugin
+run_test test_active_profile_suite
 
 if [[ "$FAILURES" -ne 0 ]]; then
   echo "FAILED: $FAILURES assertion(s)" >&2

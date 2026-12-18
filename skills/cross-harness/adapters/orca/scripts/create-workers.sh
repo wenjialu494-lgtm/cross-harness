@@ -57,10 +57,14 @@ Model mappings are required for every worker the selected role creates:
 CROSS_HARNESS_<PROVIDER>_MODEL_<PROFILE>, CROSS_HARNESS_<PROVIDER>_FALLBACK_MODEL_<PROFILE>,
 CROSS_HARNESS_<PROVIDER>_EFFORT_<PROFILE>, and optional
 CROSS_HARNESS_<PROVIDER>_ESCALATION_MODEL_<PROFILE> / CROSS_HARNESS_<PROVIDER>_ESCALATION_EFFORT_<PROFILE>.
-Configuration is resolved key by key from $CROSS_HARNESS_CONFIG, then
-./.cross-harness.env, then ~/.cross-harness/config.env, then ambient CROSS_HARNESS_*
-variables. A higher-precedence file overrides only the keys it defines;
-explicit --<provider>-model flags override every file and environment source. Missing
+Configuration is resolved from ~/.cross-harness/profiles/<name>.env as the sole
+role/model file when ~/.cross-harness/active-profile exists (no stacking from
+config.env, ./.cross-harness.env, or ambient env; CROSS_HARNESS_CONFIG
+temporarily overrides the file without changing active-profile, and implicit
+role/effort defaults are disabled). Without active-profile, configuration is
+resolved key by key from $CROSS_HARNESS_CONFIG, then ./.cross-harness.env,
+then ~/.cross-harness/config.env, then ambient CROSS_HARNESS_* variables.
+Explicit --<provider>-model flags override every file and environment source. Missing
 models fail before any terminal is created. The main-session model is selected
 by the host session and is not a worker configuration key.
 
@@ -358,33 +362,36 @@ case "$roles" in
     ;;
 esac
 
-# Resolves a role's provider: CLI --provider > config (<ROLE>_<PROFILE>, <ROLE>) > built-in default.
+# Resolves a role's provider: CLI --provider > config (<ROLE>_<PROFILE>, <ROLE>) > built-in default (disabled in active mode).
 resolve_role_provider() {
   local role="$1" entry value
   for entry in ${provider_cli_overrides[@]+"${provider_cli_overrides[@]}"}; do
     if [[ "${entry%%=*}" == "$role" ]]; then
       printf '%s\tCLI' "${entry#*=}"
-      return
+      return 0
     fi
   done
   value="$(cross_harness_role_provider "$role" "$profile")"
   if [[ -n "$value" ]]; then
     printf '%s\t%s' "$value" "$(cross_harness_role_provider_source "$role" "$profile")"
-    return
+    return 0
   fi
   # requirements/designer are legacy aliases of spec: without their own setting they follow spec's.
   if [[ "$role" == "requirements" || "$role" == "designer" ]]; then
     for entry in ${provider_cli_overrides[@]+"${provider_cli_overrides[@]}"}; do
       if [[ "${entry%%=*}" == "spec" ]]; then
         printf '%s\tCLI' "${entry#*=}"
-        return
+        return 0
       fi
     done
     value="$(cross_harness_role_provider spec "$profile")"
     if [[ -n "$value" ]]; then
       printf '%s\t%s' "$value" "$(cross_harness_role_provider_source spec "$profile")"
-      return
+      return 0
     fi
+  fi
+  if [[ "${CROSS_HARNESS_ACTIVE_PROFILE_MODE:-0}" == "1" ]]; then
+    return 1
   fi
   printf '%s\tdefault' "$(role_default_provider "$role")"
 }
@@ -395,8 +402,19 @@ slot_fallback=(); slot_esc_model=(); slot_esc_effort=(); slot_command=(); slot_h
 slot_family=(); slot_override=(); slot_esc_model_key=(); slot_esc_effort_key=()
 slot_same_family=(); slot_same_family_reason=()
 
+upper() { printf '%s' "$1" | tr '[:lower:]' '[:upper:]'; }
+
 for role in "${role_list[@]}"; do
-  resolved="$(resolve_role_provider "$role")"
+  if ! resolved="$(resolve_role_provider "$role")"; then
+    role_key="$(cross_harness_role_key "$role")"
+    profile_upper="$(upper "$profile")"
+    hint="CROSS_HARNESS_PROVIDER_${role_key}_${profile_upper} or CROSS_HARNESS_PROVIDER_${role_key}"
+    if [[ "$role" == "requirements" || "$role" == "designer" ]]; then
+      hint+=" (or CROSS_HARNESS_PROVIDER_SPEC)"
+    fi
+    echo "ERROR: no provider configured for role '$role' under profile '$profile' in active profile (${CROSS_HARNESS_CONFIG_FILE:-active-profile}). Set $hint, or pass --provider ${role}=<provider>." >&2
+    exit 2
+  fi
   provider="${resolved%%$'\t'*}"
   load_provider "$provider"
   slot_role+=("$role")
@@ -410,12 +428,14 @@ for role in "${role_list[@]}"; do
 done
 
 # --- per-slot model / effort resolution (fallback & escalation are explicit-only) ---
-upper() { printf '%s' "$1" | tr '[:lower:]' '[:upper:]'; }
-
 for i in "${!slot_role[@]}"; do
   p="${slot_provider[$i]}"
   role="${slot_role[$i]}"
-  default_effort="$(call_provider "$p" default_effort "$profile")"
+  if [[ "${CROSS_HARNESS_ACTIVE_PROFILE_MODE:-0}" == "1" ]]; then
+    default_effort=""
+  else
+    default_effort="$(call_provider "$p" default_effort "$profile")"
+  fi
   mapped_primary="$(cross_harness_model "$p" "$profile")"
   mapped_fallback="$(cross_harness_fallback_model "$p" "$profile")"
   mapped_esc_model="$(cross_harness_escalation_model "$p" "$profile")"
@@ -491,11 +511,23 @@ if [[ "$escalate" -eq 1 ]]; then
   done
 fi
 
-# 硬断言：profile 映射不到模型时直接报错，禁止静默回退到 CLI 默认模型（曾致 REQUIREMENTS 档漏配静默用错模型）
+# 硬断言：profile 映射不到模型/effort 时直接报错，禁止静默回退到 CLI 默认模型（曾致 REQUIREMENTS 档漏配静默用错模型）
 for i in "${!slot_role[@]}"; do
   p="${slot_provider[$i]}"
+  if [[ "${slot_fallback[$i]}" -eq 1 && -z "${slot_model[$i]}" ]]; then
+    echo "ERROR: no $(call_provider "$p" display) fallback model resolved for role '${slot_role[$i]}' under profile '$profile'. Fill CROSS_HARNESS_$(upper "$p")_FALLBACK_MODEL_$(upper "$profile"), or pass --${p}-model." >&2
+    exit 2
+  fi
   if [[ -z "${slot_model[$i]}" ]]; then
-    echo "ERROR: no $(call_provider "$p" display) model resolved for profile '$profile'. Copy $(cross_harness_config_template) to ~/.cross-harness/config.env (or set \$CROSS_HARNESS_CONFIG), fill CROSS_HARNESS_$(upper "$p")_MODEL_$(upper "$profile"), or pass --${p}-model." >&2
+    if [[ "${CROSS_HARNESS_ACTIVE_PROFILE_MODE:-0}" == "1" ]]; then
+      echo "ERROR: no $(call_provider "$p" display) model resolved for role '${slot_role[$i]}' under profile '$profile' in active profile (${CROSS_HARNESS_CONFIG_FILE:-active-profile}). Fill CROSS_HARNESS_$(upper "$p")_MODEL_$(upper "$profile"), or pass --${p}-model." >&2
+    else
+      echo "ERROR: no $(call_provider "$p" display) model resolved for profile '$profile'. Copy $(cross_harness_config_template) to ~/.cross-harness/config.env (or set \$CROSS_HARNESS_CONFIG), fill CROSS_HARNESS_$(upper "$p")_MODEL_$(upper "$profile"), or pass --${p}-model." >&2
+    fi
+    exit 2
+  fi
+  if [[ -z "${slot_effort[$i]}" ]]; then
+    echo "ERROR: no $(call_provider "$p" display) effort resolved for role '${slot_role[$i]}' under profile '$profile' in active profile (${CROSS_HARNESS_CONFIG_FILE:-active-profile}). Fill CROSS_HARNESS_$(upper "$p")_EFFORT_$(upper "$profile"), or pass --${p}-effort." >&2
     exit 2
   fi
   slot_family+=("$(provider_family_of "$p" "${slot_model[$i]}")")
@@ -519,7 +551,7 @@ role_provider_family() {
     printf '%s\t%s' "${slot_provider[$idx]}" "${slot_family[$idx]}"
     return 0
   fi
-  p="$(resolve_role_provider "$role")"
+  p="$(resolve_role_provider "$role")" || return 1
   p="${p%%$'\t'*}"
   [[ -n "$(provider_file "$p")" ]] || return 1
   load_provider "$p"
@@ -624,9 +656,12 @@ legacy_effort() {
   for i in "${!slot_role[@]}"; do
     [[ "${slot_provider[$i]}" == "$p" ]] && { printf '%s' "${slot_effort[$i]}"; return; }
   done
-  local cli
+  local cli default_eff=""
   cli="$(get_provider_cli effort "$p")"
-  printf '%s' "${cli:-$(cross_harness_effort "$p" "$profile" "$(call_provider "$p" default_effort "$profile")")}"
+  if [[ "${CROSS_HARNESS_ACTIVE_PROFILE_MODE:-0}" != "1" ]]; then
+    default_eff="$(call_provider "$p" default_effort "$profile")"
+  fi
+  printf '%s' "${cli:-$(cross_harness_effort "$p" "$profile" "$default_eff")}"
 }
 legacy_claude_role="reviewer"
 for i in "${!slot_role[@]}"; do
@@ -678,6 +713,8 @@ print(json.dumps({
 PY
   exit 0
 fi
+
+python3 "$SCRIPT_DIR/../../../scripts/task_gate.py" --repo "${cwd:-$PWD}" --task-id "$event_task_id"
 
 if [[ "$skip_preflight" == "1" ]]; then
   echo "WARN: model preflight explicitly skipped by --skip-preflight." >&2

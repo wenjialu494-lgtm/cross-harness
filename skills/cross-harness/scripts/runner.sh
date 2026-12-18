@@ -270,6 +270,26 @@ def main():
 
     runner_path = discovered[runner_name]["path"]
 
+    # Dry runs must never require a dashboard connection. Distinguish flags from values.
+    if action == "dispatch":
+        options = iter(rest)
+        dry, task_ids = False, []
+        for option in options:
+            if option in VALUE_OPTIONS:
+                value = next(options, "")
+                if option == "--task-id":
+                    task_ids.append(value)
+            elif option == "--dry-run":
+                dry = True
+        if not dry:
+            if len(task_ids) > 1:
+                die("登记检查失败：重复的 --task-id")
+            gate = [os.environ.get("CROSS_HARNESS_PYTHON", sys.executable), os.path.join(script_dir, "task_gate.py"), "--repo", repo_real]
+            if task_ids:
+                gate.extend(["--task-id", task_ids[0]])
+            if subprocess.run(gate).returncode:
+                sys.exit(2)
+
     # Inherit repo config runner.worktree=true on dispatch unless already set
     if action == "dispatch" and cfg_worktree and "--worktree" not in rest and "--no-worktree" not in rest:
         rest = ["--worktree"] + rest

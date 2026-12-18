@@ -43,6 +43,8 @@ done
 
 [[ -n "$task_id" && -n "$terminal_handle" ]] || { usage >&2; exit 2; }
 
+python3 "$SCRIPT_DIR/../../../scripts/task_gate.py" --repo "$PWD" --task-id "$event_task_id"
+
 # 1. 派单前等 idle：防止 TUI 启动竞态期注入被吞（更新弹窗/启动屏会吃掉 dispatch 文本）
 if ! orca terminal wait --terminal "$terminal_handle" --for tui-idle --timeout-ms "$idle_timeout_ms" --json >/dev/null 2>&1; then
   echo "ERROR: terminal $terminal_handle did not reach tui-idle within ${idle_timeout_ms}ms; task NOT dispatched (exit 2). 检查终端状态后重试。" >&2

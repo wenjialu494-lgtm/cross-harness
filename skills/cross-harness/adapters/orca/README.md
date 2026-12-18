@@ -47,7 +47,7 @@ description: Supervise STANDARD/FULL registered cross-harness work through Orca 
 - **升档与人工介入闭环**：出方案 2 轮实质性 P1 FAIL、写代码/写 RED 2 轮同根因 P1 FAIL 或命中 `Re-plan if` 熔断、诊断 1 轮无确凿根因或修后 RED 未转绿打回 DIAG 时，先停旧 worker 终端，再新开干净会话以 `--escalate --escalation-reason "<原因>"` 执行**唯一 1 次升档兜底**（实现升档前由 Supervisor 先判 diff 是接着修还是 `reset` 重写；严禁破坏跨模型家族互审）。升档轮仍不过立刻置 `blocked` 并交付 4 行人工决策包（卡点轮次 / P1 与报错事实 / 根因归类 / 4 个处置选项）。
 - **magpie 路由组模式**：模型可配置为 `group/<name>`，由 magpie 负责组内路由与自动 failover（组内首选失败自动切下一位，无需 `--allow-downgrade`）；组默认 `effort=agent` 透传启动参数强度，`RESOLUTION` 记录组 ID，实际模型与实际 `effort` 从 `magpie usage --csv` 补记到 `06-过程记录.md`。显式 fallback 仅用于 magpie 组外的裸模型降级。
 - **严禁擅自更换/降级用户配置的模型组**：除上述显式 `--escalate` / `--allow-downgrade` 规则外，防早停监护（`watchdog-worker.sh`）与跨目录启动（`--cwd <dir>`）均严格保持原配置模型不变。跨仓库任务请传 `create-workers.sh --cwd <dir>`（自动预信任目录；Codex 注入 `-C <dir>`，Claude / Antigravity 注入 `cd <dir> &&`，避免跨工作区路径拦截）。
-- **严禁裸跑 `orca orchestration worker-start --agent <agent>` 启动 worker**（缺少守卫且交互式审批弹窗会阻塞流水线）。所有 worker 必须统一通过 `scripts/create-workers.sh` 创建：
+- **严禁裸跑 `orca orchestration worker-start --agent <agent>` 启动 worker**（缺少守卫且交互式审批弹窗会阻塞流水线）。使用[任务登记核验](../../references/registration.md)入口。原生模式由 `task_gate.py --worker-start` 转交，旧版分步模式使用 `scripts/create-workers.sh` 和 `scripts/dispatch-task.sh`。下列示例运行前需设置正式任务、需求和适用的工作区编号。
 
 ```bash
 scripts/create-workers.sh --worktree active --profile requirements --roles spec

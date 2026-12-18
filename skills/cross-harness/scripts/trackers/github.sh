@@ -236,9 +236,12 @@ def main():
     repo_flags = ["--repo", gh_repo] if gh_repo else []
 
     if action == "get":
+        fields = "number,title,state,labels"
+        if os.environ.get("CROSS_HARNESS_READ_CRITERIA") == "1":
+            fields += ",body"
         out = run_gh(
             gh_bin,
-            ["issue", "view", str(issue_num)] + repo_flags + ["--json", "number,title,state,labels"],
+            ["issue", "view", str(issue_num)] + repo_flags + ["--json", fields],
             repo_dir,
         )
         try:

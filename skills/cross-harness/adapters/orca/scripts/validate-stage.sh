@@ -81,20 +81,91 @@ capitalize() {
   printf '%s' "$1" | awk '{print toupper(substr($0,1,1)) substr($0,2)}'
 }
 
-load_design_review_models() {
-  reviewer_provider="$(cross_harness_effective_role_provider design-reviewer requirements)"
-  author_provider="$(cross_harness_design_author_provider requirements)"
-  reviewer_primary="$(cross_harness_model "$reviewer_provider" requirements)"
-  reviewer_fallback="$(cross_harness_fallback_model "$reviewer_provider" requirements)"
-  reviewer_escalation="$(cross_harness_escalation_model "$reviewer_provider" requirements)"
-  author_primary="$(cross_harness_model "$author_provider" requirements)"
-  author_fallback="$(cross_harness_fallback_model "$author_provider" requirements)"
-  author_escalation="$(cross_harness_escalation_model "$author_provider" requirements)"
-  if [[ -z "$reviewer_primary$reviewer_fallback$reviewer_escalation" || -z "$author_primary$author_fallback$author_escalation" ]]; then
-    local rp ap
-    rp="$(printf '%s' "$reviewer_provider" | tr '[:lower:]' '[:upper:]')"
-    ap="$(printf '%s' "$author_provider" | tr '[:lower:]' '[:upper:]')"
+provider_has_requirements_models() {
+  local provider="$1" primary fallback escalation
+  primary="$(cross_harness_model "$provider" requirements)"
+  if [[ "${CROSS_HARNESS_ACTIVE_PROFILE_MODE:-0}" == "1" ]]; then
+    [[ -n "$primary" ]]
+    return
+  fi
+  fallback="$(cross_harness_fallback_model "$provider" requirements)"
+  escalation="$(cross_harness_escalation_model "$provider" requirements)"
+  [[ -n "$primary$fallback$escalation" ]]
+}
+
+missing_requirements_models_error() {
+  local rp="$1" ap="$2"
+  if [[ "${CROSS_HARNESS_ACTIVE_PROFILE_MODE:-0}" == "1" ]]; then
+    echo "ERROR: missing requirements models in active profile (${CROSS_HARNESS_CONFIG_FILE:-active-profile}). Fill CROSS_HARNESS_${rp}_MODEL_REQUIREMENTS and CROSS_HARNESS_${ap}_MODEL_REQUIREMENTS." >&2
+  else
     echo "ERROR: missing requirements models. Copy $(cross_harness_config_template) to ~/.cross-harness/config.env (or set \$CROSS_HARNESS_CONFIG), then fill CROSS_HARNESS_${rp}_MODEL_REQUIREMENTS and CROSS_HARNESS_${ap}_MODEL_REQUIREMENTS." >&2
+  fi
+}
+
+model_matches_provider_requirements() {
+  local provider="$1" model="$2" primary fallback escalation
+  [[ -n "$model" ]] || return 1
+  primary="$(cross_harness_model "$provider" requirements)"
+  fallback="$(cross_harness_fallback_model "$provider" requirements)"
+  escalation="$(cross_harness_escalation_model "$provider" requirements)"
+  [[ ( -n "$primary" && "$model" == "$primary" ) || ( -n "$fallback" && "$model" == "$fallback" ) || ( -n "$escalation" && "$model" == "$escalation" ) ]]
+}
+
+provider_in_author_providers() {
+  local target="$1" ap
+  for ap in "${author_providers[@]}"; do
+    [[ "$ap" == "$target" ]] && return 0
+  done
+  return 1
+}
+
+join_author_providers_csv() {
+  local out="" ap
+  for ap in "${author_providers[@]}"; do
+    out="${out:+$out, }$ap"
+  done
+  printf '%s' "$out"
+}
+
+wrong_author_provider_error() {
+  local rec_provider="$1"
+  if [[ ${#author_providers[@]} -eq 1 ]]; then
+    echo "ERROR: recorded design author provider '$rec_provider' does not match the configured spec provider '${author_providers[0]}'." >&2
+  else
+    echo "ERROR: recorded design author provider '$rec_provider' does not match any configured design author provider ($(join_author_providers_csv))." >&2
+  fi
+}
+
+load_design_review_context() {
+  local author_providers_raw _ap rp ap_upper has_any_author_model=0
+  reviewer_provider="$(cross_harness_effective_role_provider design-reviewer requirements || true)"
+  if [[ -z "$reviewer_provider" ]]; then
+    echo "ERROR: missing CROSS_HARNESS_PROVIDER_DESIGN_REVIEWER (or CROSS_HARNESS_PROVIDER_DESIGN_REVIEWER_REQUIREMENTS) in active profile (${CROSS_HARNESS_CONFIG_FILE:-active-profile})." >&2
+    return 1
+  fi
+  author_providers_raw="$(cross_harness_design_author_providers requirements || true)"
+  if [[ -z "$author_providers_raw" ]]; then
+    echo "ERROR: missing CROSS_HARNESS_PROVIDER_SPEC (or REQUIREMENTS/DESIGNER) in active profile (${CROSS_HARNESS_CONFIG_FILE:-active-profile})." >&2
+    return 1
+  fi
+  author_providers=()
+  while IFS= read -r _ap; do
+    [[ -n "$_ap" ]] && author_providers+=("$_ap")
+  done <<<"$author_providers_raw"
+  rp="$(printf '%s' "$reviewer_provider" | tr '[:lower:]' '[:upper:]')"
+  ap_upper="$(printf '%s' "${author_providers[0]}" | tr '[:lower:]' '[:upper:]')"
+  if ! provider_has_requirements_models "$reviewer_provider"; then
+    missing_requirements_models_error "$rp" "$ap_upper"
+    return 1
+  fi
+  for _ap in "${author_providers[@]}"; do
+    if provider_has_requirements_models "$_ap"; then
+      has_any_author_model=1
+      break
+    fi
+  done
+  if [[ "$has_any_author_model" -eq 0 ]]; then
+    missing_requirements_models_error "$rp" "$ap_upper"
     return 1
   fi
 }
@@ -105,8 +176,8 @@ review_passed() {
   local record="$task_dir/06-过程记录.md"
   local gates_file="" status user_confirmed
   local impact complexity needs_cross_family=0
-  local reviewer_primary reviewer_fallback reviewer_escalation author_primary author_fallback author_escalation
-  local reviewer_provider author_provider
+  local reviewer_provider="" rec_reviewer_provider="" rec_author_provider=""
+  local -a author_providers=()
   local line record_reviewer record_author
   [[ -f "$record" ]] || record="$task_dir/05-过程记录.md"
 
@@ -135,24 +206,56 @@ review_passed() {
       echo "ERROR: gates.json design_review.status must be 'pass' (got '$status')." >&2
       return 1
     fi
-    load_design_review_models || return 1
+    load_design_review_context || return 1
     record_reviewer="$(jq -r '.design_review.reviewer_model // ""' "$gates_file")"
     record_author="$(jq -r '.design_review.author_model // ""' "$gates_file")"
+    rec_reviewer_provider="$(jq -r '.design_review.reviewer_provider // ""' "$gates_file" | tr '[:upper:]' '[:lower:]')"
+    rec_author_provider="$(jq -r '.design_review.author_provider // ""' "$gates_file" | tr '[:upper:]' '[:lower:]')"
     if [[ -z "$record_reviewer" || -z "$record_author" ]]; then
       echo "ERROR: gates.json design_review requires reviewer_model and author_model." >&2
+      return 1
+    fi
+    if [[ -n "$rec_reviewer_provider" && "$rec_reviewer_provider" != "$reviewer_provider" ]]; then
+      echo "ERROR: recorded design reviewer provider '$rec_reviewer_provider' does not match the configured design-reviewer provider '$reviewer_provider'." >&2
+      return 1
+    fi
+    if [[ -n "$rec_author_provider" ]] && ! provider_in_author_providers "$rec_author_provider"; then
+      wrong_author_provider_error "$rec_author_provider"
       return 1
     fi
     if [[ "$record_reviewer" == "$record_author" ]]; then
       echo "ERROR: design review requires different cross-family models; reviewer and author recorded the same model '$record_reviewer'." >&2
       return 1
     fi
-    if [[ "$record_reviewer" != "$reviewer_primary" && "$record_reviewer" != "$reviewer_fallback" && ( -z "$reviewer_escalation" || "$record_reviewer" != "$reviewer_escalation" ) ]]; then
+    if ! model_matches_provider_requirements "$reviewer_provider" "$record_reviewer"; then
       echo "ERROR: recorded $(capitalize "$reviewer_provider") reviewer '$record_reviewer' is not the configured requirements primary/fallback/escalation model." >&2
       return 1
     fi
-    if [[ "$record_author" != "$author_primary" && "$record_author" != "$author_fallback" && ( -z "$author_escalation" || "$record_author" != "$author_escalation" ) ]]; then
-      echo "ERROR: recorded $(capitalize "$author_provider") author '$record_author' is not the configured requirements primary/fallback/escalation model." >&2
-      return 1
+    if [[ -n "$rec_author_provider" ]]; then
+      if ! provider_has_requirements_models "$rec_author_provider"; then
+        missing_requirements_models_error "$(printf '%s' "$reviewer_provider" | tr '[:lower:]' '[:upper:]')" "$(printf '%s' "$rec_author_provider" | tr '[:lower:]' '[:upper:]')"
+        return 1
+      fi
+      if ! model_matches_provider_requirements "$rec_author_provider" "$record_author"; then
+        echo "ERROR: recorded $(capitalize "$rec_author_provider") author '$record_author' is not the configured requirements primary/fallback/escalation model." >&2
+        return 1
+      fi
+    else
+      local matched_author="" ap_candidate
+      for ap_candidate in "${author_providers[@]}"; do
+        if provider_has_requirements_models "$ap_candidate" && model_matches_provider_requirements "$ap_candidate" "$record_author"; then
+          matched_author="$ap_candidate"
+          break
+        fi
+      done
+      if [[ -z "$matched_author" ]]; then
+        if [[ ${#author_providers[@]} -eq 1 ]]; then
+          echo "ERROR: recorded $(capitalize "${author_providers[0]}") author '$record_author' is not the configured requirements primary/fallback/escalation model." >&2
+        else
+          echo "ERROR: recorded author '$record_author' is not the configured requirements primary/fallback/escalation model for any assigned design author provider ($(join_author_providers_csv))." >&2
+        fi
+        return 1
+      fi
     fi
     return 0
   fi
@@ -162,33 +265,36 @@ review_passed() {
     return 0
   fi
 
-  load_design_review_models || return 1
+  load_design_review_context || return 1
   # Record line: 第N轮 | 设计评审 | 评审人 <Provider>/<model> | 作者 <Provider>/<model> | PASS
   line="$(grep -E '^[[:space:]]*-?[[:space:]]*第[0-9]+轮[[:space:]]*\|[[:space:]]*设计评审[[:space:]]*\|[[:space:]]*评审人[[:space:]]+[A-Za-z][A-Za-z0-9]*/[^|]+[[:space:]]*\|[[:space:]]*作者[[:space:]]+[A-Za-z][A-Za-z0-9]*/[^|]+[[:space:]]*\|[[:space:]]*PASS' "$record" 2>/dev/null | tail -n 1 || true)"
   [[ -n "$line" ]] || return 1
   record_reviewer="$(printf '%s\n' "$line" | sed -E 's/.*评审人[[:space:]]+[A-Za-z][A-Za-z0-9]*\/([^|[:space:]]+).*/\1/')"
   record_author="$(printf '%s\n' "$line" | sed -E 's/.*作者[[:space:]]+[A-Za-z][A-Za-z0-9]*\/([^|[:space:]]+).*/\1/')"
-  local rec_reviewer_provider rec_author_provider
   rec_reviewer_provider="$(printf '%s\n' "$line" | sed -E 's/.*评审人[[:space:]]+([A-Za-z][A-Za-z0-9]*)\/.*/\1/' | tr '[:upper:]' '[:lower:]')"
   rec_author_provider="$(printf '%s\n' "$line" | sed -E 's/.*作者[[:space:]]+([A-Za-z][A-Za-z0-9]*)\/.*/\1/' | tr '[:upper:]' '[:lower:]')"
   if [[ "$rec_reviewer_provider" != "$reviewer_provider" ]]; then
     echo "ERROR: recorded design reviewer provider '$rec_reviewer_provider' does not match the configured design-reviewer provider '$reviewer_provider'." >&2
     return 1
   fi
-  if [[ "$rec_author_provider" != "$author_provider" ]]; then
-    echo "ERROR: recorded design author provider '$rec_author_provider' does not match the configured spec provider '$author_provider'." >&2
+  if ! provider_in_author_providers "$rec_author_provider"; then
+    wrong_author_provider_error "$rec_author_provider"
     return 1
   fi
   if [[ "$record_reviewer" == "$record_author" ]]; then
     echo "ERROR: design review requires different cross-family models; reviewer and author recorded the same model '$record_reviewer'." >&2
     return 1
   fi
-  if [[ "$record_reviewer" != "$reviewer_primary" && "$record_reviewer" != "$reviewer_fallback" && ( -z "$reviewer_escalation" || "$record_reviewer" != "$reviewer_escalation" ) ]]; then
+  if ! provider_has_requirements_models "$rec_author_provider"; then
+    missing_requirements_models_error "$(printf '%s' "$reviewer_provider" | tr '[:lower:]' '[:upper:]')" "$(printf '%s' "$rec_author_provider" | tr '[:lower:]' '[:upper:]')"
+    return 1
+  fi
+  if ! model_matches_provider_requirements "$reviewer_provider" "$record_reviewer"; then
     echo "ERROR: recorded $(capitalize "$reviewer_provider") reviewer '$record_reviewer' is not the configured requirements primary/fallback/escalation model." >&2
     return 1
   fi
-  if [[ "$record_author" != "$author_primary" && "$record_author" != "$author_fallback" && ( -z "$author_escalation" || "$record_author" != "$author_escalation" ) ]]; then
-    echo "ERROR: recorded $(capitalize "$author_provider") author '$record_author' is not the configured requirements primary/fallback/escalation model." >&2
+  if ! model_matches_provider_requirements "$rec_author_provider" "$record_author"; then
+    echo "ERROR: recorded $(capitalize "$rec_author_provider") author '$record_author' is not the configured requirements primary/fallback/escalation model." >&2
     return 1
   fi
   return 0

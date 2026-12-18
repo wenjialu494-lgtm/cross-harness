@@ -4,6 +4,10 @@
 
 ## 派发前核对
 
+- [ ] 查重后已回读正式需求和当前任务，逐项确认依赖与可观察的验收标准。须按 [登记核验](../../../references/registration.md) 使用受检入口，不能将 Orca Item、派工 ID 或 MCP 调用参数当作回执。
+
+- [ ] 按核心 SKILL.md「先判断修复范围，再写代码」将规则、责任方、影响路径与正反例带入任务书。即使直接派发也要传递，诊断可待查，盲测严格隔离。
+
 - [ ] MCP 权威任务已定位；4 行定级卡已输出且 `workflow_tier`、`complexity`（L1/L2/L3）、`impact`（I1/I2/I3）、`review_strength`（self/standard/strong）、`solution_clarity`、OUT 范围与 `<目标分支>` 来源已落档（`L1 ∧ I1` LIGHT 已退回轻量流程；`I3` 项未与 `≤I2` 混批）。
 - [ ] `git status --short` 已分类；Remote Sync Gate 已完成且同步后已重载活跃文档。
 - [ ] STANDARD/FULL 的 `04-测试用例.md` 已按需求 1:N 冻结预期（模糊口径已澄清）；FULL 与 `impact=I3` 或 `complexity=L3` 的 STANDARD 已通过 `design-reviewer` 对账/Fix-Plan 评审且 `gates.json.design_review.status=pass`（**严禁 `skipped`**），所有档位均已过**方案确认门**（用户确认）。
@@ -20,6 +24,8 @@
 - [ ] 如遇 idle-without-worker_done，已从终端回收证据并由 Supervisor 独立复跑验证。
 
 ## 评审 `worker_done` 后核对
+
+- [ ] 同一规则在其他入口复发或反向退化时，先复核修复范围与历史轮次。逐项核对新增问题的版本归因、上轮漏检原因和防复发证据，再决定返修或重审设计。
 
 - [ ] 评审覆盖稳定 diff/设计，给出 P1/P2（有代码/契约锚点）、环境事实二问（`环境事实：...`）、`TIER-AUDIT` 行（无 `under-classified`；若命中计 P1 退回 TIER 重定级）与 PASS/FAIL；`I3` 强评审已由评审人自行复跑 RED/GREEN；设计评审另含覆盖矩阵摘要。
 - [ ] 已确认 P1 全部转为有界修复并独立复审通过（常规 2 轮未收敛/命中 `Re-plan if` → 停旧终端、新会话执行唯一 1 次 `--escalate` → 仍不过即置 `blocked` 并交付 4 行人工决策包）；P2 记录待用户裁决。

@@ -52,6 +52,10 @@ See [`benchmarks/python-expense-ab/README.md`](./benchmarks/python-expense-ab/RE
 ---
 
 ## Quick Start
+Read the [full lifecycle](skills/cross-harness/SKILL.md) before implementation.
+
+
+Before dispatch, [verify task registration](skills/cross-harness/references/registration.md). A requirement can have several independently testable tasks. Live dispatch checks the task, its parent requirement, status, acceptance criteria and dependencies. A dry run only previews the command.
 
 ```bash
 git clone https://github.com/wenjialu494-lgtm/cross-harness.git

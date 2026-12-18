@@ -15,9 +15,18 @@ pass_case() { echo "PASS $1: $2"; PASSED=$((PASSED + 1)); }
 fail_case() { echo "FAIL $1: $2" >&2; FAILED=$((FAILED + 1)); }
 
 make_repo() {
-  local d="$1"
+  local d="$1" key
   mkdir -p "$d"
   git -C "$d" init -q
+  case "$d" in
+    "$TMP/r3"|"$TMP/r4"|"$TMP/r5"|"$TMP/r7")
+      mkdir -p "$d/.cross-harness/tasks"
+      echo '{"schema_version":1,"tracker":{"type":"local"}}' >"$d/.cross-harness.json"
+      for key in T999 T404 T505 T7; do
+        printf '{"task_id":"%s","status":"in_progress","title":"runner","requirement_id":"R1","dependencies":[],"acceptance":"verify dispatch"}' "$key" >"$d/.cross-harness/tasks/$key.json"
+      done
+      ;;
+  esac
   git -C "$d" config user.name "test"
   git -C "$d" config user.email "test@local"
   printf 'hello\n' >"$d/README.md"
@@ -30,7 +39,7 @@ tc_01() {
   local repo="$TMP/r1"
   make_repo "$repo"
   local out
-  out="$(env -i PATH="$PATH" HOME="$TMP/empty-home" "$RUNNER" --repo "$repo" --list-runners --json)"
+  out="$(env -i PATH="$PATH" HOME="$TMP/empty-home" CROSS_HARNESS_REQUIREMENT_ID=R1 CROSS_HARNESS_TASK_ID=T7 "$RUNNER" --repo "$repo" --list-runners --json)"
   if python3 - "$out" <<'PY'
 import json, sys
 d = json.loads(sys.argv[1])
@@ -85,7 +94,7 @@ tc_03() {
   local spec="$TMP/spec.md"
   printf '# Spec for T999\n' >"$spec"
   local out
-  out="$(env -i PATH="$PATH" HOME="$TMP/empty-home" "$RUNNER" --repo "$repo" --runner headless --json dispatch \
+  out="$(env -i PATH="$PATH" HOME="$TMP/empty-home" CROSS_HARNESS_REQUIREMENT_ID=R1 CROSS_HARNESS_TASK_ID=T7 "$RUNNER" --repo "$repo" --runner headless --json dispatch \
     --role reviewer --provider codex --model test-m --effort medium --spec-file "$spec" --worktree --task-id T999 --dry-run)"
   if ! python3 - "$out" <<'PY'
 import json, sys
@@ -115,7 +124,7 @@ EOF
   printf 'task_id: T999\ncurrent_stage: TEST\n' >"$task_dir/task_plan.md"
 
   local live_out
-  live_out="$(env -i PATH="$fake_bin:$PATH" HOME="$TMP/empty-home" CROSS_HARNESS_HEADLESS_CODEX_BIN="$fake_bin/fake-codex" \
+  live_out="$(env -i PATH="$fake_bin:$PATH" HOME="$TMP/empty-home" CROSS_HARNESS_REQUIREMENT_ID=R1 CROSS_HARNESS_TASK_ID=T7 CROSS_HARNESS_HEADLESS_CODEX_BIN="$fake_bin/fake-codex" \
     "$RUNNER" --repo "$repo" --runner headless --json dispatch \
     --role reviewer --provider codex --model test-m --effort medium --spec-file "$spec" --task-dir "$task_dir" --task-id T999 --stage TEST)"
   if python3 - "$live_out" "$task_dir/evidence/events.jsonl" <<'PY'
@@ -149,7 +158,7 @@ EOF
   chmod +x "$fake_bin/fake-t3"
 
   local out
-  out="$(env -i PATH="$fake_bin:$PATH" HOME="$TMP/empty-home" CROSS_HARNESS_T3_BIN="$fake_bin/fake-t3" \
+  out="$(env -i PATH="$fake_bin:$PATH" HOME="$TMP/empty-home" CROSS_HARNESS_REQUIREMENT_ID=R1 CROSS_HARNESS_TASK_ID=T7 CROSS_HARNESS_T3_BIN="$fake_bin/fake-t3" \
     "$RUNNER" --repo "$repo" --runner t3code --json dispatch \
     --role implementer --spec-file "$spec" --worktree --task-id T404)"
   if python3 - "$out" <<'PY'
@@ -172,7 +181,7 @@ tc_05() {
   local spec="$TMP/val-spec.md"
   printf '# 04-测试用例.md 实测\n' >"$spec"
   local out
-  out="$(env -i PATH="$PATH" HOME="$TMP/empty-home" "$RUNNER" --repo "$repo" --runner subagent --json dispatch \
+  out="$(env -i PATH="$PATH" HOME="$TMP/empty-home" CROSS_HARNESS_REQUIREMENT_ID=R1 CROSS_HARNESS_TASK_ID=T7 "$RUNNER" --repo "$repo" --runner subagent --json dispatch \
     --role validator --spec-file "$spec" --task-id T505)"
   if python3 - "$out" <<'PY'
 import json, sys
@@ -199,7 +208,7 @@ EOF
   printf 'schema_version = 1\n[runner]\ntype = "custom-ci"\n' >"$repo/.cross-harness.toml"
 
   local out
-  out="$(env -i PATH="$PATH" HOME="$TMP/empty-home" CROSS_HARNESS_RUNNER_DIR="$ext_dir" \
+  out="$(env -i PATH="$PATH" HOME="$TMP/empty-home" CROSS_HARNESS_REQUIREMENT_ID=R1 CROSS_HARNESS_TASK_ID=T7 CROSS_HARNESS_RUNNER_DIR="$ext_dir" \
     "$RUNNER" --repo "$repo" --json probe)"
   if python3 - "$out" <<'PY'
 import json, sys
@@ -234,19 +243,19 @@ EOF
   chmod +x "$fake_bin/fake-codex-ok" "$fake_bin/fake-codex-fail"
 
   local ok_out keep_out claude_rev_out claude_val_out sub_out sub_keep_out t3_keep_out
-  ok_out="$(env -i PATH="$fake_bin:$PATH" HOME="$TMP/empty-home" CROSS_HARNESS_HEADLESS_CODEX_BIN="$fake_bin/fake-codex-ok" \
+  ok_out="$(env -i PATH="$fake_bin:$PATH" HOME="$TMP/empty-home" CROSS_HARNESS_REQUIREMENT_ID=R1 CROSS_HARNESS_TASK_ID=T7 CROSS_HARNESS_HEADLESS_CODEX_BIN="$fake_bin/fake-codex-ok" \
     "$RUNNER" --repo "$repo" --runner headless --json dispatch --role reviewer --provider codex --spec-file "$spec")"
-  keep_out="$(env -i PATH="$fake_bin:$PATH" HOME="$TMP/empty-home" CROSS_HARNESS_HEADLESS_CODEX_BIN="$fake_bin/fake-codex-ok" \
+  keep_out="$(env -i PATH="$fake_bin:$PATH" HOME="$TMP/empty-home" CROSS_HARNESS_REQUIREMENT_ID=R1 CROSS_HARNESS_TASK_ID=T7 CROSS_HARNESS_HEADLESS_CODEX_BIN="$fake_bin/fake-codex-ok" \
     "$RUNNER" --repo "$repo" --runner headless --json dispatch --role reviewer --provider codex --spec-file "$spec" --keep-terminal)"
-  claude_rev_out="$(env -i PATH="$PATH" HOME="$TMP/empty-home" "$RUNNER" --repo "$repo" --runner headless --json dispatch \
+  claude_rev_out="$(env -i PATH="$PATH" HOME="$TMP/empty-home" CROSS_HARNESS_REQUIREMENT_ID=R1 CROSS_HARNESS_TASK_ID=T7 "$RUNNER" --repo "$repo" --runner headless --json dispatch \
     --role reviewer --provider claude --spec-file "$spec" --dry-run)"
-  claude_val_out="$(env -i PATH="$PATH" HOME="$TMP/empty-home" "$RUNNER" --repo "$repo" --runner headless --json dispatch \
+  claude_val_out="$(env -i PATH="$PATH" HOME="$TMP/empty-home" CROSS_HARNESS_REQUIREMENT_ID=R1 CROSS_HARNESS_TASK_ID=T7 "$RUNNER" --repo "$repo" --runner headless --json dispatch \
     --role validator --provider claude --spec-file "$spec" --dry-run)"
-  sub_out="$(env -i PATH="$PATH" HOME="$TMP/empty-home" "$RUNNER" --repo "$repo" --runner subagent --json dispatch \
+  sub_out="$(env -i PATH="$PATH" HOME="$TMP/empty-home" CROSS_HARNESS_REQUIREMENT_ID=R1 CROSS_HARNESS_TASK_ID=T7 "$RUNNER" --repo "$repo" --runner subagent --json dispatch \
     --role reviewer --spec-file "$spec")"
-  sub_keep_out="$(env -i PATH="$PATH" HOME="$TMP/empty-home" CROSS_HARNESS_AUTO_CLOSE_ON_DONE=0 \
+  sub_keep_out="$(env -i PATH="$PATH" HOME="$TMP/empty-home" CROSS_HARNESS_REQUIREMENT_ID=R1 CROSS_HARNESS_TASK_ID=T7 CROSS_HARNESS_AUTO_CLOSE_ON_DONE=0 \
     "$RUNNER" --repo "$repo" --runner subagent --json dispatch --role implementer --spec-file "$spec")"
-  t3_keep_out="$(env -i PATH="$PATH" HOME="$TMP/empty-home" "$RUNNER" --repo "$repo" --runner t3code --json dispatch \
+  t3_keep_out="$(env -i PATH="$PATH" HOME="$TMP/empty-home" CROSS_HARNESS_REQUIREMENT_ID=R1 CROSS_HARNESS_TASK_ID=T7 "$RUNNER" --repo "$repo" --runner t3code --json dispatch \
     --role reviewer --spec-file "$spec" --keep-terminal --dry-run)"
 
   if python3 - "$ok_out" "$keep_out" "$claude_rev_out" "$claude_val_out" "$sub_out" "$sub_keep_out" "$t3_keep_out" <<'PY'

@@ -20,6 +20,7 @@ bug_escape_schema_version: 1
 - 根因 / 触发条件：
 - 定位证据：
 - 同类位点：（列表 或 "已扫无同类"）
+- 修复范围判断：（规则、责任方、首个错误决定、受影响与须保留的路径、取舍及正反例）
 - 测试缺口：（为什么没拦住 + 补测结论）
 - 发现阶段（found_stage）：DEV | REVIEW | ACCEPTANCE | UAT | PROD
 - 逃逸环节（escape_stage）：REQ | DESIGN | DEV | TEST | REVIEW | ENV | LEGACY  （DEV 自测随手修复免填；REVIEW 及以后关闭前必填）

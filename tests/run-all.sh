@@ -13,6 +13,8 @@ bash "$CORE_SCRIPTS/test-phase3a.sh"
 bash "$CORE_SCRIPTS/test-phase3b.sh"
 bash "$CORE_SCRIPTS/test-phase3c.sh"
 bash "$CORE_SCRIPTS/test-runner.sh"
+python3 "$ROOT/tests/test_registration.py"
+python3 "$ROOT/tests/test_active_profile.py"
 
 echo "=== [2/2] Full Provider / Guard / Validator / Orca Adapter Integration Suite ==="
 bash "$ORCA_SCRIPTS/test-scripts.sh"

@@ -23,13 +23,16 @@
 实施步骤：
 1. 核对上下文包中的当前步骤、验收标准与 Supervisor 远端同步成功证据；仅阅读消除歧义所需的指定源码指针。
 2. 在修改生产行为前，先运行或保留必需的可执行 RED 证据。
-3. 实施使目标行为转 GREEN 的最小改动。
+3. 在规则责任方实施最小有效改动，验证故障与相邻合法行为。若只能在下游追加特例、重复已有判定，或修复导致同一规则在另一条路径退化，暂停并报告最早分叉和影响范围，按原重规划规则处理。不得自行扩大重构范围。
 4. 运行定向测试命令：[TARGETED_TEST_COMMANDS]。
 5. 在成本可控范围内运行回归或构建命令：[REGRESSION_OR_BUILD_COMMANDS]（仅限类型检查、单元测试、构建等非全量浏览器回归；**全量真浏览器/Playwright 套件如 `pnpm test:dev`、`npm run test:e2e` 统一交由下游独立黑盒 Validator 执行，DEV 阶段严禁跑全量 Playwright**）。
 6. 模板与 URL 交付门禁（当你的 diff 触及以下文件时必填；不适用的项由 Supervisor 在派发时标为 N/A）：
    - Diff 触及服务端渲染模板（`templates/**`）：必须附渲染级测试（`WebContext` + 模板引擎实际 `process` 且无异常）；禁止仅用源码字符串 `contains` 充当模板证据。
    - Diff 新增或修改前端 ajax/fetch URL 或后端 `@RequestMapping`/路由：必须附契约交叉校验测试（校验前端 URL 与后端真实路由映射一致，如基于反射或路由表校验），禁止仅用字符串 `contains` 断言 URL。
-7. 核对业务关键意图注释，清除流水账式的“代码翻译”注释。
+7. 函数注释、提示词与规范对齐（全语言通用，写代码必查）：
+   - 每个新建或重构的函数/方法必须具备清晰的中文文档注释说明职责（如 Java Javadoc、Python docstring、JS/TS JSDoc、Go doc；清除流水账式“代码翻译”行内注释）；状态机、审批流、工作流或编排节点与条件分支必须写清流转注释（如 `流转：说明 → 目标`）。
+   - 若本任务涉及 LLM 提示词（Prompt）：严格按仓库提示词模块或模板配置集中收口（顶层常量/模板 + 构造器，严禁在业务/Controller/路由代码里裸拼长 Prompt，保护 KV-Cache 静态前缀稳定；顶层提示词只写职责、输出格式与通用边界，禁塞单次 Bug 特例、具体编码或地名）。
+   - 若改动涉及包结构、核心模块落点、接口路由、默认规则或架构红线：严格按仓库 `AGENTS.md` 与落点规范放置代码；若文档在允许范围内同步更新，不在范围内则在 `worker_done` 提醒主控同步 `AGENTS.md`。
 8. 检查任务归属 diff，严禁混入无关文件。
 9. 仅在本任务书显式指定提交且处于当前 worker worktree 分支时才执行提交。提交时必须按精确范围路径暂存（`git add -- <file1> <file2>`）并执行 `git commit --only -m "<中文>" -- <file1> <file2>`——**严禁**执行 `git add -A`、`git add .`、`git add --all`、`git add -u` 或 `git commit -a`。在同 worktree 并发写模式（`--no-commit`）下，完全不要运行 `git add` 或 `git commit`，将范围内的改动保留在工作区，由 Supervisor 串行精准提交。
 10. 所有 git commit（含 merge commit）的主题和正文必须使用中文；推荐 `修复：…`、`测试：…`、`文档：…`、`合并：…`，不得使用默认英文合并模板或只写英文 fix/test/docs。

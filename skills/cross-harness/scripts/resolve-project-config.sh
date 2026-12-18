@@ -2,7 +2,7 @@
 # resolve-project-config.sh — Zero-external-dependency Schema v1 config resolver & validator
 set -euo pipefail
 
-exec python3 - "$@" <<'PY'
+exec "${CROSS_HARNESS_PYTHON:-python3}" - "$@" <<'PY'
 import json
 import os
 import sys
@@ -297,7 +297,10 @@ def parse_config_file(real_p, fmt):
     else:
         try:
             with open(real_p, "rb") as fh:
-                return json.loads(fh.read().decode("utf-8"))
+                try:
+                    return json.loads(fh.read().decode("utf-8"))
+                except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+                    die(f"invalid JSON config {real_p!r}: {exc}")
         except Exception as exc:
             die(f"invalid JSON syntax in {real_p}: {exc}")
 

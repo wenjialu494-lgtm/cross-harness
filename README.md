@@ -52,6 +52,10 @@
 ---
 
 ## 30 秒快速上手
+在正式实施前阅读[完整流程](skills/cross-harness/SKILL.md)。
+
+
+**真实派工前请先[核验正式任务登记](skills/cross-harness/references/registration.md)。** 一个需求可分多个任务，各任务独立回读归属、状态、验收标准与依赖。下方 dry-run 只展示命令，不代表获准开工。
 
 ### 1. 安装（支持 Codex / Claude Code / Antigravity）
 

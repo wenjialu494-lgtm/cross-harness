@@ -141,6 +141,8 @@ def do_dispatch(orca_scripts_dir, opts):
     dispatch_watch = os.path.join(orca_scripts_dir, "dispatch-watch.sh")
 
     cw_cmd = [create_workers, "--worktree", "active", "--cwd", repo_real, "--profile", profile, "--roles", effective_role]
+    if opts["task_id"]:
+        cw_cmd.extend(["--task-id", opts["task_id"]])
     if opts["provider"]:
         cw_cmd.extend(["--provider", f"{effective_role}={opts['provider']}"])
     if opts["scope_file"]:
@@ -177,7 +179,7 @@ def do_dispatch(orca_scripts_dir, opts):
         "commands": {
             "create_workers": cw_cmd,
             "create_task": ct_cmd,
-            "dispatch_task_template": [dispatch_task, "<task_id>", "<worker_handle>", "--spec-file", os.path.realpath(spec_file)],
+            "dispatch_task_template": [dispatch_task, "--task", "<task_id>", "--terminal", "<worker_handle>"] + (["--task-id", opts["task_id"]] if opts["task_id"] else []),
             "dispatch_watch_template": dw_cmd,
         },
     }
