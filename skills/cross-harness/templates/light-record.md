@@ -1,48 +1,44 @@
-# LIGHT 任务记录
+# 任务记录（`task_record.md` — LIGHT & 常规 STANDARD 单文件模板）
+
+> 过程记录的核心价值是**防跨会话失忆、留真实决策与验证证据**。主控在关键节点顺手更新几行事实即可，严禁拆成多个文件重复抄写或为此专派归档代理。
 
 ```yaml
-workflow_tier: LIGHT
-tier_reason:
-complexity: L1        # optional; LIGHT is always L1
-impact: I1            # optional; LIGHT is always I1
-review_strength: self # optional; LIGHT is always self
-solution_clarity: clear
-clarity_reason:
-execution: child-worker | current-agent-docs-only
-status: in_progress
-scope:
-non_goals:
+task_id: T000
+requirement_id: R000
+workflow_tier: LIGHT | STANDARD
+review_strength: standard
+review_trigger: behavior | user
+solution_clarity: clear | unclear
+status: in_progress | blocked | completed
+target_branch: <目标分支>
 ```
 
-## 验收要点（3–5 条）
+## 1. 目标、范围与验收标准（用户确认）
+- **一句话目标**：
+- **改动范围（允许文件/模块）**：
+- **明确不做（Non-goals）**：
+- **验收标准（人话 3～5 条）**：
+  1.
+  2.
+  3.
 
-- 1.
-- 2.
-- 3.
+## 2. 极简设计与关键取舍
+- **核心改法**：（半页内说清责任方、调用链、删什么/改什么）
+- **状态与协议自证**：（是否新增跨轮持久化状态或 LLM 手写协议字段？默认“无”；若有，一句话证明不可替代）
+- **关键取舍 / 远端同步**：（分支、基点 SHA、保留的既有脏文件）
+- **方案评审**：`轮次 | 实际方案作者与家族 | 实际评审者与家族 | 证据 | PASS/FAIL | 摘要`
 
-## 远程同步
+## 3. 踩坑与根因（修 Bug 或返修时追加）
+- `YYYY-MM-DD`：现象 → 根因（`file:line`）→ 修复取舍
 
-- 分支 / 上游：
-- 同步前 / 同步后版本：
-- 命令与结果：
-- 冲突与处置：无
+## 4. 验证与真实链路冒烟
+- **真实链路 / 真模型冒烟**（AI 对话或核心端到端必写）：
+  - 3～5 条代表用例（输入 → 实际表现 → 通过/失败）：
+- **自动化定向测试 / 构建**：
+  - 命令与结果：
+- **实现评审**：`轮次 | 实际实现者与家族 | 实际评审者与家族 | diff 与验证证据 | PASS/FAIL | 摘要`
+- **阻断、用户例外或缺失证据**（适用时）：记录所处阶段、事实、决定与后续。例外单记，事前评审缺失如实记录。
 
-## 变更
-
-- 文件：
-- 摘要：
-
-## 验证
-
-- 命令：
-- 结果：
-
-## 问题与风险
-
-- 已确认缺陷：无
-- 剩余风险：无
-
-## 结果
-
-- 状态：completed
-- 结论：
+## 5. 遗留与待办（未做/未验项如实列明，禁止静默销账）
+- 遗留项 / 剩余风险：无
+- 最终状态：`已实现 / 已离线测试 / 已真实联调 / 未提交`

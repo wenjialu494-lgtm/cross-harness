@@ -34,15 +34,15 @@ RESOLUTION role=antigravity:implementer model=gemini-4-hydrogen-high effort=high
 | `implementer` | `reviewer` |
 | `spec` / `requirements` / `designer` | `design-reviewer` |
 
-配对的另一侧不必在同一条命令中同时启动：脚本会自动从配置解析对端角色的 provider 进行校验。`records` profile 豁免跨族检查（档案记录 worker 不涉及互审）。
+单独启动一侧时，脚本用另一侧的配置预检，主控仍要核对实际执行者和证据。`group/*` 路由 ID 的家族为 `unknown`。启动评审时，已解析的任一侧家族未知会阻断。作者仍可单独启动。`records` profile 保留档案记录用途。
 
-仅在显式提供原因时允许覆盖豁免：
+用户明确授权同族例外时方可提供原因，例外单记：
 
 ```bash
 create-workers.sh ... --allow-same-family --same-family-reason "无 Codex 额度，评审改走同族"
 ```
 
-此时会打印 `SAME-FAMILY implementer=claude reviewer=claude family=anthropic reason=...` 供审计落档。Provider 通过 `provider_<name>_family [model]` 声明所属模型族；模型族可根据具体模型动态判定（例如 `antigravity` 插件对 `claude-*` 模型 ID 会上报 `anthropic`，因为 `agy` 也可调度 Claude 模型）。设置 `CROSS_HARNESS_FAMILY_<PROVIDER>=<family>` 可覆盖插件上报值。
+此时会打印 `SAME-FAMILY implementer=claude reviewer=claude family=anthropic reason=...`，该回执只记录例外。Provider 通过 `provider_<name>_family [model]` 映射具体模型（例如 `antigravity` 把 `claude-*` 判为 `anthropic`）。直接模型仅在有可信映射时才可用 `CROSS_HARNESS_FAMILY_<PROVIDER>` 覆盖。对组路由须核对实际底模与执行证据。
 
 ## 编写自定义 Provider 插件
 

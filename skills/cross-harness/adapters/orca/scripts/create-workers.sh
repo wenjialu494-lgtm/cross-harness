@@ -289,6 +289,10 @@ call_provider() {
 
 provider_family_of() {
   local name="$1" model="${2:-}" override
+  if [[ "$model" == group/* ]]; then
+    printf 'unknown'
+    return
+  fi
   override="$(cross_harness_family_override "$name")"
   if [[ -n "$override" ]]; then
     printf '%s' "$override"
@@ -555,7 +559,8 @@ role_provider_family() {
   p="${p%%$'\t'*}"
   [[ -n "$(provider_file "$p")" ]] || return 1
   load_provider "$p"
-  model="$(cross_harness_model "$p" "$profile")"
+  model="$(get_provider_cli model "$p")"
+  [[ -n "$model" ]] || model="$(cross_harness_model "$p" "$profile")"
   printf '%s\t%s' "$p" "$(provider_family_of "$p" "$model")"
 }
 
@@ -582,10 +587,20 @@ if [[ "$profile" != "records" ]]; then
         slot_index_of_role "$role_a" >/dev/null || role_explicitly_set "$role_a" || continue ;;
     esac
     slot_index_of_role "$role_a" >/dev/null || slot_index_of_role "$role_b" >/dev/null || continue
+    if review_index="$(slot_index_of_role "$role_b")" &&
+       [[ -z "${slot_family[$review_index]}" || "${slot_family[$review_index]}" == unknown ]]; then
+      echo "ERROR: cannot verify the model family for $role_b (${slot_provider[$review_index]})." >&2
+      exit 2
+    fi
     info_a="$(role_provider_family "$role_a")" || continue
     info_b="$(role_provider_family "$role_b")" || continue
     prov_a="${info_a%%$'\t'*}"; fam_a="${info_a#*$'\t'}"
     prov_b="${info_b%%$'\t'*}"; fam_b="${info_b#*$'\t'}"
+    if slot_index_of_role "$role_b" >/dev/null &&
+       [[ -z "$fam_a" || -z "$fam_b" || "$fam_a" == unknown || "$fam_b" == unknown ]]; then
+      echo "ERROR: cannot verify the model families for $role_a ($prov_a) and $role_b ($prov_b)." >&2
+      exit 2
+    fi
     if [[ -n "$fam_a" && "$fam_a" == "$fam_b" ]]; then
       if [[ "$allow_same_family" -eq 1 ]]; then
         printf 'SAME-FAMILY %s=%s %s=%s family=%s reason=%s\n' "$role_a" "$prov_a" "$role_b" "$prov_b" "$fam_a" "$same_family_reason" >&2

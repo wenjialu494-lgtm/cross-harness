@@ -8,16 +8,16 @@
 
 ## 评审强度契约
 
-`cross-harness/SKILL.md` 与定级卡仅使用可移植的抽象评审强度 `review_strength: self | standard | strong`，严禁在通用 skill 规则中硬编码私有路由组名。本文件负责将该契约映射到 `create-workers.sh`：
+`tiering-guide.md` 决定两阶段深度。档案使用可移植的 `review_strength: self | standard | strong`，具体启动参数由 `create-workers.sh` 解析。
 
-- `self`：仅用于 `LIGHT`（`L1 ∧ I1`），由主会话定向复核，不通过 `create-workers.sh` 派发独立 `reviewer`。
-- `standard`：代码评审与常规验证使用 `--profile standard --roles reviewer`（解析 reviewer 角色 provider 的 `CROSS_HARNESS_<PROVIDER>_MODEL_STANDARD` 与 `CROSS_HARNESS_<PROVIDER>_EFFORT_STANDARD`，默认 provider=claude）。
+- `self`：用于可豁免的纯非行为文档或注释，由主控核对。
+- `standard`：包含 LIGHT 和常规 STANDARD 的行为变更。方案评审使用 `--profile requirements --roles design-reviewer`，实现评审使用 `--profile standard --roles reviewer`（按角色 provider 解析模型与 effort）。任务书的范围与定级决定是轻量还是定向核对。
 - `strong`：
   - 跨族设计 / Fix-Plan 评审使用 `--profile requirements --roles design-reviewer`。
   - 代码评审与强验收使用 `--profile critical --roles reviewer`（解析 reviewer 角色 provider 的 `CROSS_HARNESS_<PROVIDER>_MODEL_CRITICAL` 与 `CROSS_HARNESS_<PROVIDER>_EFFORT_CRITICAL`；仅当 `FULL` 配置与 `CRITICAL` 等强且非出账/回调/不可逆迁移时，`FULL` 基线也可用 `--profile full --roles reviewer`）。
   - **`critical` profile 表示评审强度（`strong`），与 `workflow_tier` 无关**；不要用 `--profile full` 代替强评审，避免与 `workflow_tier: FULL` 字面混淆。
 - **强弱区分校验（防静默退化）**：reviewer provider 的 `CROSS_HARNESS_<PROVIDER>_MODEL_CRITICAL`（或 `EFFORT_CRITICAL`）应当**严格强于** `_STANDARD` 对应配置。若两者解析为相同模型且 `EFFORT_CRITICAL` 未高于 `EFFORT_STANDARD`，Supervisor 必须发出 `WARN` 提示“强评审未与常规评审拉开档差”，禁止静默当作强评审生效；确需同配置运行须经用户确认并按 `--allow-downgrade --downgrade-reason <reason>` 落档。
-- **持久化记录**：`RESOLUTION` 行不含 profile 与评审强度，因此每次定级与派发必须把 `review_strength`（以及 `complexity`/`impact`）记入 `task_plan.md` / `task_record.md` 与 `06-过程记录.md`。
+- **持久化记录**：常规任务在单份 `task_record.md` 记录 `review_strength`、`complexity`/`impact` 与派发、实际模型证据。沿用结构化档案时记录到对应阶段证据。
 
 ## 配置模式与解析优先级
 
@@ -71,7 +71,11 @@ CROSS_HARNESS_FAMILY_<PROVIDER>                  # 覆盖 provider 声明的模�
 
 预检为可选步骤，超时由 `CROSS_HARNESS_PREFLIGHT_TIMEOUT` 约束。`--dry-run` 自动跳过预检；真实启动时可用 `--skip-preflight` 显式跳过。若预检命令本身不可用，仅输出警告并放行；但若可识别的模型列表中明确不包含当前配置的模型，则在创建终端前直接报错中止。
 
-**magpie 路由组模式（2026-11-13）**：模型可配置为 magpie 路由组（`group/<name>`），由 magpie 负责组内路由和自动 failover。组内首选模型失败时自动切至下一位，无需 `--allow-downgrade`。路由组默认 `effort=agent` 透传启动参数指定的思考强度（组内无 `:<effort>` 硬钉，且需确保组 `levels` 暴露对应档位如 `xhigh`）。`RESOLUTION` 记录组 ID，实际模型与实际 `effort` 可从 `magpie usage --csv` 补记到 `06-过程记录.md`。
+**magpie 路由组模式（2026-11-13）**：`group/<name>` 支持组内自动 failover。默认 `effort=agent` 透传启动参数的思考强度（组内无 `:<effort>` 固定值且 `levels` 暴露对应档位时）。`RESOLUTION` 记录组 ID。主控可用能对应到执行回执的 `magpie usage --csv` 或可信路由记录核实实际底模及 effort。
+
+**两阶段家族核验**：分别对比实际方案作者与方案评审、实际实现者与实现评审。主控写方案时也声明自己的模型家族与依据。角色名、provider、会话 ID 和组名只描述路由，不能证明异族。预检和 dry-run 核对计划，交付用实际回执与可核对的模型家族映射。Orca 的 `create-workers.sh` 将 `group/*` 判为未知，启动评审时遇到已解析的未知家族会阻断。单文件与非 Orca 路径需要主控人工核验。
+
+家族不明或相同时选用可核验的异族。额度受限或需变更已确认配置时先获用户授权。找不到合格评审者则留在对应阶段，严禁主控代签。用户显式授权的同族例外单记，不能记作跨族 PASS。
 
 **显式降级**：仅允许通过 `--allow-downgrade --downgrade-reason <reason>` 触发（用于 magpie 组外的裸模型降级），须记录降级角色、轮次与原因。所有 provider 的降级运行均必须保持 `effort=high`。
 

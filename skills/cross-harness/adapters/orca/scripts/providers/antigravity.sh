@@ -22,7 +22,8 @@ provider_antigravity_family() {
   case "${1:-}" in
     claude-*) printf 'anthropic' ;;
     gpt-*|o[0-9]*|codex*) printf 'openai' ;;
-    *) printf 'google' ;;
+    ""|gemini-*) printf 'google' ;;
+    *) printf 'unknown' ;;
   esac
 }
 

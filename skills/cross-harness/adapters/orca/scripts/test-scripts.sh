@@ -755,7 +755,11 @@ EOF
   cat >"$task_dir/05-实施计划.md" <<'EOF'
 # Plan
 EOF
-  run_expect_status 0 "$ROOT/validate-stage.sh" "$task_dir" DEV
+  cat >"$task_dir/06-过程记录.md" <<'EOF'
+- 第1轮 | 设计评审 | 评审人 Codex/test-reviewer-model | 作者 Claude/test-author-model | PASS
+EOF
+  run_expect_status 0 env CROSS_HARNESS_CODEX_MODEL_REQUIREMENTS=test-reviewer-model \
+    CROSS_HARNESS_CLAUDE_MODEL_REQUIREMENTS=test-author-model "$ROOT/validate-stage.sh" "$task_dir" DEV
 }
 
 test_validate_gates_g4_requires_browser_artifacts() {
@@ -1419,7 +1423,11 @@ EOF
 ## 实施步骤
 1. step one
 EOF
-  run_expect_status 0 "$ROOT/validate-stage.sh" "$task_dir" DEV
+  cat >"$task_dir/06-过程记录.md" <<'EOF'
+- 第1轮 | 设计评审 | 评审人 Codex/test-reviewer-model | 作者 Claude/test-author-model | PASS
+EOF
+  run_expect_status 0 env CROSS_HARNESS_CODEX_MODEL_REQUIREMENTS=test-reviewer-model \
+    CROSS_HARNESS_CLAUDE_MODEL_REQUIREMENTS=test-author-model "$ROOT/validate-stage.sh" "$task_dir" DEV
   assert_contains "$LAST_OUTPUT" "PLAN -> DEV allowed" "PLAN -> DEV resolves 03-开发设计.md under task_dir"
 }
 
@@ -1462,7 +1470,7 @@ test_spec_role_and_standard_light_stage_and_gates_json() {
   assert_contains "$LAST_OUTPUT" '"claudeTitle": "Claude - Spec Worker"' "spec title is explicit"
   assert_contains "$LAST_OUTPUT" '"codexRole": null' "spec role does not create Codex"
 
-  # 2. STANDARD lightweight tier in validate-stage.sh skips forced 00/01/02 split and allows user-confirmed skip
+  # 2. STANDARD keeps lean archive layout and requires design review
   local std_dir="$TMP/task-standard-light"
   mkdir -p "$std_dir/evidence"
   cat >"$std_dir/task_plan.md" <<'EOF'
@@ -1503,13 +1511,13 @@ EOF
   }
 }
 EOF
-  run_expect_status 0 "$ROOT/validate-stage.sh" "$std_dir" PLAN
-  assert_contains "$LAST_OUTPUT" "REVIEW -> PLAN allowed" "STANDARD allows user-confirmed design review skip via gates.json"
+  run_expect_status 2 "$ROOT/validate-stage.sh" "$std_dir" PLAN
+  assert_contains "$LAST_OUTPUT" "skipped is not allowed" "STANDARD requires design review even with user confirmation"
 
   # FULL cannot skip design review via gates.json
   sed -i.bak 's/workflow_tier: STANDARD/workflow_tier: FULL/' "$std_dir/task_plan.md"
   run_expect_status 2 "$ROOT/validate-stage.sh" "$std_dir" PLAN
-  assert_contains "$LAST_OUTPUT" "only allowed for STANDARD" "FULL blocks skipped design review in gates.json"
+  assert_contains "$LAST_OUTPUT" "skipped is not allowed" "FULL blocks skipped design review in gates.json"
 
   # FULL passes design review via structured gates.json with valid cross-family models
   cat >"$std_dir/evidence/gates.json" <<'EOF'
@@ -1862,7 +1870,7 @@ EOF
   run_expect_status 2 "$ROOT/validate-stage.sh" "$l3_dir" PLAN
   assert_contains "$LAST_OUTPUT" "skipped is not allowed" "STANDARD + complexity=L3 rejects design_review.status=skipped"
 
-  # 4. Legacy STANDARD archive WITHOUT impact/complexity keys and design_review.status=skipped continues to PASS
+  # 4. Active legacy STANDARD archive without tier metadata still requires review
   local legacy_std_dir="$TMP/task-tier-legacy-std"
   mkdir -p "$legacy_std_dir/evidence"
   cat >"$legacy_std_dir/task_plan.md" <<'EOF'
@@ -1881,16 +1889,15 @@ EOF
   }
 }
 EOF
-  run_expect_status 0 "$ROOT/validate-stage.sh" "$legacy_std_dir" PLAN
-  assert_contains "$LAST_OUTPUT" "REVIEW -> PLAN allowed" "Legacy STANDARD without impact/complexity allows skipped design review"
+  run_expect_status 2 "$ROOT/validate-stage.sh" "$legacy_std_dir" PLAN
+  assert_contains "$LAST_OUTPUT" "skipped is not allowed" "Active legacy STANDARD blocks skipped design review"
 
-  # Also check legacy 06-过程记录.md fallback still works when impact/complexity keys are absent
   rm -f "$legacy_std_dir/evidence/gates.json"
   cat >"$legacy_std_dir/06-过程记录.md" <<'EOF'
 - 用户确认跳过设计评审
 EOF
-  run_expect_status 0 "$ROOT/validate-stage.sh" "$legacy_std_dir" PLAN
-  assert_contains "$LAST_OUTPUT" "REVIEW -> PLAN allowed" "Legacy STANDARD without impact/complexity preserves 06 user-confirmed fallback"
+  run_expect_status 2 "$ROOT/validate-stage.sh" "$legacy_std_dir" PLAN
+  assert_contains "$LAST_OUTPUT" "requires a current design-review PASS" "Legacy confirmation alone cannot approve an active transition"
 
   # 5. validate-gates.sh emits WARN (exits 0) when workflow_tier=FULL with impact=I2 + complexity=L2
   local full_warn_dir="$TMP/task-gates-full-warn"

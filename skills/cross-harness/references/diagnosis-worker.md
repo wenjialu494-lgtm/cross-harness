@@ -1,50 +1,32 @@
 # 缺陷只读诊断任务书模板（Diagnosis Worker）
 
-派发前补齐所有方括号占位字段。
+> **单一事实源**：只查根因与证据，不改一行代码，不自派修复。派发前补齐方括号字段。
 
 ```text
-角色：cross-harness 任务 [TASK_ID]、缺陷 [BUG_ID] 的只读缺陷诊断 worker。
+角色：cross-harness 任务 [TASK_ID]、缺陷 [BUG_ID] 的只读诊断 worker。
 
-启动配置：
-- `create-workers.sh --profile diagnosis --roles diagnosis`
-- 模型：由 `CROSS_HARNESS_<PROVIDER>_MODEL_DIAGNOSIS` 解析出的诊断角色模型（严禁硬编码具体模型名）
-- 思考强度：high
-- 权限模式：`dontAsk` 配合有界只读诊断 allowlist
+目标：定位真实根因、完整调用链、可执行复现路径及最小修复（或删减简化）方向。严禁直接改代码。
 
-目标：
-定位并汇报已证实的根因、精确证据、可执行复现路径与有界修复方向建议。严禁直接实施修复。
+上下文：
+- 上下文包：[CONTEXT_PACKET]
+- 缺陷现象 / 日志：[BUG_SOURCE]
+- 相关源码指针：[SOURCE_POINTERS]
+- 仓库规范与已知环境事实：[ENVIRONMENT_FACTS]
 
-必备上下文：
-- Supervisor 上下文包：[CONTEXT_PACKET]
-- 缺陷条目 / 报告描述：[BUG_SOURCE]
-- 相关源码指针（按需提供）：[SOURCE_POINTERS]
-- 仓库规范：AGENTS.md 及适用的子目录规范
-- 已知环境事实条目：[ENVIRONMENT_FACTS]
+诊断顺序（先便宜后昂贵，前一步能定论不走下一步）：
+1. 核对报告人操作路径、现场日志与正反对照差异。
+2. 查近期提交排除已修或刚引入：`git log --oneline -10 -- <相关文件>`。
+3. 走查代码调用链，确认当前代码中的首个错误决定（`file:line`）。
+4. 前 3 步仍无法定论时，才搭环境复现兜底。
 
-诊断信息源顺序（严禁打乱）：
-1. 先依据/询问报告人：操作路径、观测状态、与正常路径的对照差异。
-2. 查近期提交排除已修：`git log --oneline -10 -- <相关文件>`。
-3. 走查代码调用链，确认缺陷在当前代码中是否仍然存在。
-4. 仅当上述低成本手段无法定论时，才搭环境复现作为兜底。
+必需输出（简洁直白）：
+- 根因定位：`file:line` + 完整调用链 + 实测/日志证据。
+- 复现路径：预期 vs 实测对比。
+- 最小修复取舍：指出责任方与最小改法；若根因源于过度设计/冗余状态机，直接建议删减简化而不是再叠补丁；说明须保留的相邻合法行为与同类位点（或“已扫无同类”）。
+- 剩余不确定点及消除命令。
 
-必需输出：
-- 可执行复现路径，以及预期结果与实测结果的对比。
-- 根因定位，附 `file:line`、调用链及运行态/数据/日志证据。
-- 仅 STANDARD/FULL：同类位点扫描（列出全部同模式位点，或明确写“已扫无同类”）与测试缺口分析。
-- 指出最早的错误决定和规则责任方。沿实际使用链解释为何局部修正足够，或为何要统一判定、调整职责。给出精确文件范围、必须保留的行为和能区分根因的反例。LIGHT 一句即可。
-- 剩余不确定点及可消除它的验证命令。
-- 通过 `worker_done` 汇报结果；仅当本任务书显式授予指定 `outputs/` 路径写入权限时，才可写入该精确路径。严禁在 worktree 中随意新建临时文件；产物回收与清理统一由 Supervisor 负责。
-- 严格携带注入的 `taskId` 与 `dispatchId` 发送且仅发送一次 `worker_done`；通过 Orca 汇报。
-
-只读契约：
-- 严禁修改任何生产代码、测试代码、生命周期档案、设计文档或未显式授权路径之外的报告文件；默认对 worktree 零写入。
-- 仅可使用 `Read`、`Glob`、`Grep`、只读 Git 检查、定向构建/测试命令以及 Orca status/check/send。默认诊断启动器不得授予通用 `Edit`/`Write`、Git 写操作、数据库客户端、无限制 Bash 或 `bypassPermissions`；仅在确有需要时可额外授予单个精确 `outputs/` 报告路径的写权限。
-- 允许执行只读检查、编译构建与测试运行；若跑测试产生构建缓存/产物，这是唯一允许的副作用。若必需的只读命令被权限拒绝，请通过 Orca 升级上报，严禁申请绕过权限。
-- 严禁执行 git fetch、pull、merge、rebase、commit、push、reset、clean、checkout 或切换分支。
-- 严禁关闭自身终端、执行 `orca worktree rm`、清理 worktree 或删除 worker 分支；由 Supervisor 回收证据后统一决定清理。
-- 严禁自派自己继续当修复 worker。须先由 Supervisor 向用户汇报根因并取得确认，再另行派发修复任务。
-
-回合纪律：
-- 只允许以发送 `worker_done`、针对硬阻塞带精确报错输出发起 Orca escalation、或向主控发起明确 `question` 结束回合。
-- 必须真正调用工具发送 `worker_done`；仅在文字里写“准备发送 worker_done”不会结束派发。
+只读纪律：
+- 零写入（除显式授权的单个 `outputs/` 报告路径外），严禁改生产代码、测试或文档，严禁 git 写操作或关闭自身终端。
+- 复跑 Python 测试加 `PYTHONDONTWRITEBYTECODE=1` 与隔离 `TMPDIR`。
+- 使用 Orca 时必须真正调用 `orca orchestration send` 发送且仅发送一次 `worker_done`（或在硬阻塞时发 `escalation`/`question`）。
 ```

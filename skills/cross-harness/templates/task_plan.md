@@ -8,7 +8,8 @@ workflow_tier: STANDARD
 tier_reason: {{TIER_REASON}}
 complexity: {{COMPLEXITY}}        # optional: L1|L2|L3
 impact: {{IMPACT}}                # optional: I1|I2|I3
-review_strength: {{REVIEW_STRENGTH}}  # optional: self|standard|strong
+review_strength: {{REVIEW_STRENGTH}}  # 两阶段深度见 references/tiering-guide.md，既有定级键值保持兼容
+# 活动结构化档案的设计与实现评审证据见 references/acceptance-flow.md。
 solution_clarity: clear
 clarity_reason: {{CLARITY_REASON}}
 acceptance_flow_version: 2

@@ -170,36 +170,53 @@ load_design_review_context() {
   fi
 }
 
-# 检查设计评审结论：优先读结构化 gates.json(.design_review)，缺省降级读 06-过程记录.md
-# 普通 STANDARD 允许用户直接确认跳过 Codex 设计评审；FULL 及 I3/L3 高风险 STANDARD 必须跨族模型 PASS。
+review_model_family() (
+  local provider="$1" model="$2" override plugin
+  [[ "$provider" =~ ^[a-z][a-z0-9]*$ && -n "$model" && "$model" != group/* ]] || return 1
+  plugin="$SCRIPT_DIR/providers/$provider.sh"
+  [[ -f "$plugin" ]] || plugin="${CROSS_HARNESS_PROVIDER_DIR:-${HOME:-}/.cross-harness/providers}/$provider.sh"
+  [[ -f "$plugin" ]] || return 1
+  override="$(cross_harness_family_override "$provider")"
+  if [[ -n "$override" ]]; then
+    printf '%s' "$override"
+  else
+    source "$plugin"
+    "provider_${provider}_family" "$model"
+  fi
+)
+
+cross_family_review() {
+  local phase="$1" author_provider="$2" author_model="$3" reviewer_provider="$4" reviewer_model="$5"
+  local author_family reviewer_family
+  if [[ -n "$author_model" && "$author_model" == "$reviewer_model" ]]; then
+    echo "ERROR: $phase review recorded the same model '$author_model'." >&2
+    return 1
+  fi
+  author_family="$(review_model_family "$author_provider" "$author_model" || true)"
+  reviewer_family="$(review_model_family "$reviewer_provider" "$reviewer_model" || true)"
+  if [[ -z "$author_family" || -z "$reviewer_family" || "$author_family" == unknown || "$reviewer_family" == unknown || "$author_family" == "$reviewer_family" ]]; then
+    echo "ERROR: $phase review requires verified distinct model families (author=${author_family:-unknown}, reviewer=${reviewer_family:-unknown})." >&2
+    return 1
+  fi
+}
+
 review_passed() {
   local record="$task_dir/06-过程记录.md"
-  local gates_file="" status user_confirmed
-  local impact complexity needs_cross_family=0
+  local gates_file="" status
   local reviewer_provider="" rec_reviewer_provider="" rec_author_provider=""
   local -a author_providers=()
-  local line record_reviewer record_author
+  local line review_line_pattern record_reviewer record_author
   [[ -f "$record" ]] || record="$task_dir/05-过程记录.md"
 
-  impact="$(yaml_scalar impact "$plan_file" | tr '[:lower:]' '[:upper:]')"
-  complexity="$(yaml_scalar complexity "$plan_file" | tr '[:lower:]' '[:upper:]')"
-  if [[ "$impact" == "I3" || "$complexity" == "L3" ]]; then
-    needs_cross_family=1
-  fi
-
   gates_file="$(find_gates_manifest || true)"
-  if [[ -n "$gates_file" ]] && jq -e '.design_review | type == "object"' "$gates_file" >/dev/null 2>&1; then
-    status="$(jq -r '.design_review.status // ""' "$gates_file" | tr '[:upper:]' '[:lower:]')"
-    user_confirmed="$(jq -r '.design_review.user_confirmed // false' "$gates_file")"
+  if [[ -n "$gates_file" ]] && ! jq -e 'type == "object"' "$gates_file" >/dev/null; then
+    echo "ERROR: invalid gates.json." >&2
+    return 1
+  fi
+  if [[ -n "$gates_file" ]] && jq -e 'has("design_review")' "$gates_file" >/dev/null; then
+    status="$(jq -r '.design_review.status // ""' "$gates_file" | tr '[:upper:]' '[:lower:]')" || return 1
     if [[ "$status" == "skipped" ]]; then
-      if [[ $needs_cross_family -eq 1 ]]; then
-        echo "ERROR: impact=${impact:-none}/complexity=${complexity:-none} requires formal design/fix-plan review (status=pass); design_review.status=skipped is not allowed." >&2
-        return 1
-      fi
-      if [[ "$workflow_tier" == "STANDARD" && "$user_confirmed" == "true" ]]; then
-        return 0
-      fi
-      echo "ERROR: design_review.status=skipped is only allowed for STANDARD with user_confirmed=true (workflow_tier=$workflow_tier)." >&2
+      echo "ERROR: design_review.status=skipped is not allowed for active development." >&2
       return 1
     fi
     if [[ "$status" != "pass" ]]; then
@@ -244,8 +261,11 @@ review_passed() {
       local matched_author="" ap_candidate
       for ap_candidate in "${author_providers[@]}"; do
         if provider_has_requirements_models "$ap_candidate" && model_matches_provider_requirements "$ap_candidate" "$record_author"; then
+          if [[ -n "$matched_author" ]]; then
+            echo "ERROR: design_review.author_provider is required when the author model matches multiple providers." >&2
+            return 1
+          fi
           matched_author="$ap_candidate"
-          break
         fi
       done
       if [[ -z "$matched_author" ]]; then
@@ -256,23 +276,20 @@ review_passed() {
         fi
         return 1
       fi
+      rec_author_provider="$matched_author"
     fi
-    return 0
-  fi
-
-  # 普通 STANDARD 且非 I3/L3、无 Codex 评审行时，允许以 06-过程记录.md 中的用户直接确认放行
-  if [[ "$workflow_tier" == "STANDARD" && $needs_cross_family -eq 0 ]] && grep -Eq '用户确认.*(跳过|直接进入|设计|用例)' "$record" 2>/dev/null; then
-    return 0
+    cross_family_review design "$rec_author_provider" "$record_author" "$reviewer_provider" "$record_reviewer"
+    return
   fi
 
   load_design_review_context || return 1
-  # Record line: 第N轮 | 设计评审 | 评审人 <Provider>/<model> | 作者 <Provider>/<model> | PASS
-  line="$(grep -E '^[[:space:]]*-?[[:space:]]*第[0-9]+轮[[:space:]]*\|[[:space:]]*设计评审[[:space:]]*\|[[:space:]]*评审人[[:space:]]+[A-Za-z][A-Za-z0-9]*/[^|]+[[:space:]]*\|[[:space:]]*作者[[:space:]]+[A-Za-z][A-Za-z0-9]*/[^|]+[[:space:]]*\|[[:space:]]*PASS' "$record" 2>/dev/null | tail -n 1 || true)"
-  [[ -n "$line" ]] || return 1
-  record_reviewer="$(printf '%s\n' "$line" | sed -E 's/.*评审人[[:space:]]+[A-Za-z][A-Za-z0-9]*\/([^|[:space:]]+).*/\1/')"
-  record_author="$(printf '%s\n' "$line" | sed -E 's/.*作者[[:space:]]+[A-Za-z][A-Za-z0-9]*\/([^|[:space:]]+).*/\1/')"
-  rec_reviewer_provider="$(printf '%s\n' "$line" | sed -E 's/.*评审人[[:space:]]+([A-Za-z][A-Za-z0-9]*)\/.*/\1/' | tr '[:upper:]' '[:lower:]')"
-  rec_author_provider="$(printf '%s\n' "$line" | sed -E 's/.*作者[[:space:]]+([A-Za-z][A-Za-z0-9]*)\/.*/\1/' | tr '[:upper:]' '[:lower:]')"
+  line="$(grep -E '^[[:space:]]*-?[[:space:]]*第[[:space:]]*[0-9]+[[:space:]]*轮[[:space:]]*\|[[:space:]]*设计评审[[:space:]]*(\||$)' "$record" 2>/dev/null | tail -n 1 || true)"
+  review_line_pattern='^[^|]+\|[[:space:]]*设计评审[[:space:]]*\|[[:space:]]*评审人[[:space:]]+([A-Za-z][A-Za-z0-9]*)/([^|[:space:]]+)[[:space:]]*\|[[:space:]]*作者[[:space:]]+([A-Za-z][A-Za-z0-9]*)/([^|[:space:]]+)[[:space:]]*\|[[:space:]]*PASS[[:space:]]*(\||$)'
+  [[ "$line" =~ $review_line_pattern ]] || return 1
+  record_reviewer="${BASH_REMATCH[2]}"
+  record_author="${BASH_REMATCH[4]}"
+  rec_reviewer_provider="$(printf '%s' "${BASH_REMATCH[1]}" | tr '[:upper:]' '[:lower:]')"
+  rec_author_provider="$(printf '%s' "${BASH_REMATCH[3]}" | tr '[:upper:]' '[:lower:]')"
   if [[ "$rec_reviewer_provider" != "$reviewer_provider" ]]; then
     echo "ERROR: recorded design reviewer provider '$rec_reviewer_provider' does not match the configured design-reviewer provider '$reviewer_provider'." >&2
     return 1
@@ -297,7 +314,20 @@ review_passed() {
     echo "ERROR: recorded $(capitalize "$rec_author_provider") author '$record_author' is not the configured requirements primary/fallback/escalation model." >&2
     return 1
   fi
-  return 0
+  cross_family_review design "$rec_author_provider" "$record_author" "$rec_reviewer_provider" "$record_reviewer"
+}
+
+code_review_passed() {
+  local gates_file review
+  gates_file="$(find_gates_manifest)" || return 1
+  review="$(jq -er '
+    .code_review | select(.status == "pass") |
+    [.author_provider, .author_model, .reviewer_provider, .reviewer_model] |
+    select(all(type == "string" and test("^[^[:space:]]+$"))) | @tsv
+  ' "$gates_file")" || return 1
+  local author_provider author_model reviewer_provider reviewer_model
+  IFS=$'\t' read -r author_provider author_model reviewer_provider reviewer_model <<< "$review"
+  cross_family_review code "$author_provider" "$author_model" "$reviewer_provider" "$reviewer_model"
 }
 
 # MCP 状态核验（2026-09-28 强化）：task_plan.current_stage 必须与看板 status 按映射表一致，否则 exit 4
@@ -427,13 +457,7 @@ case "$target_stage" in
     fi
     ;;
 
-  PLAN)
-    # PLAN 前置: REVIEW PASS
-    if ! review_passed; then
-      echo "ERROR: PLAN requires a design-review PASS line in 06-过程记录.md (legacy: 05-过程记录.md) whose reviewer (design-reviewer provider, default Codex) and author (spec provider, default Claude) models match configuration and differ." >&2
-      exit 2
-    fi
-    ;;
+  PLAN) ;;
 
   DEV)
     # DEV 前置: PLAN 完成 + 用户批准
@@ -464,6 +488,15 @@ case "$target_stage" in
     fi
     ;;
 esac
+
+if [[ "$target_order" -ge 5 ]] && ! review_passed; then
+  echo "ERROR: $target_stage requires a current design-review PASS in gates.json or 06-过程记录.md (legacy: 05-过程记录.md) with distinct model families whose models match configuration." >&2
+  exit 2
+fi
+if [[ "$target_stage" == CLOSE ]] && ! code_review_passed; then
+  echo "ERROR: CLOSE requires a code_review PASS in gates.json with distinct model families." >&2
+  exit 2
+fi
 
 echo "OK: transition $current_stage -> $target_stage allowed"
 exit 0

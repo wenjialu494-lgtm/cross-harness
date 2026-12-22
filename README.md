@@ -95,9 +95,11 @@ skills/cross-harness/scripts/validate-gates.sh --list-gates --repo /path/to/your
 
 | 风险档位                        | 适用场景               | 推荐编排策略                                                                                                   |
 | --------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------- |
-| **LIGHT (`L1·I1`)**         | 文案、样式、单文件明确小改      | 单文件 `task_record.md` 直出，**严禁跑 5 阶段**                                                                     |
-| **STANDARD 甜点区 (`L2·I2`)**  | 日常 60%+ 常规需求       | 跳过 Design Review，采用 **Implementer + 1 轮跨族白盒 Reviewer（`effort=medium`）+ [有 UI/联调加独立黑盒 Validator] + 机械门禁** |
-| **I3 护栏包 / FULL (`L3·I3`)** | 资金、额度、并发、事务、权限、DDL | 拉满 **Spec + 跨族 Design-Reviewer + TDD Implementer + 强评审（`high`/`max`）+ 独立黑盒 Validator + 全套门禁**            |
+| **LIGHT (`L1·I1`)** | 明确的小改 | 单份 `task_record.md`。行为变更的方案与实现各 1 轮异族轻审。 |
+| **常规 STANDARD (`L2·I2`)** | 常规功能、普通只读查询 | 方案与实现各 1 轮跨族定向评审，定向自测和适用的真实链路冒烟。 |
+| **高危 STANDARD / FULL** | 高风险写边界或核心结构大改 | 正式设计评审、实现强评审并执行机械门禁。FULL 加独立实测。 |
+
+豁免和深度见[定级详规](skills/cross-harness/references/tiering-guide.md)。使用非 Orca 入口时，主控在实施前和交付前核对实际异族评审回执与证据。
 
 ---
 

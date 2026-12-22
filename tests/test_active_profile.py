@@ -550,6 +550,99 @@ class ActiveProfileTests(unittest.TestCase):
         res_override = self.run_create_workers(["--profile", "standard", "--roles", "both", "--dry-run"])
         self.assertEqual(res_override.returncode, 0, res_override.stderr)
 
+    def test_active_structured_review_requires_current_pass(self) -> None:
+        task_dir = self.tmp / "active-structured-review"
+        write_text(self.pointer, "review\n")
+        write_text(self.profiles_dir / "review.env", full_profile(spec_provider="claude", design_reviewer_provider="codex"))
+        plan = task_dir / "task_plan.md"
+        record = task_dir / "06-过程记录.md"
+        gates = task_dir / "evidence" / "gates.json"
+        pass_line = (
+            "- 第1轮 | 设计评审 | 评审人 Codex/codex-req-primary | "
+            "作者 Claude/claude-req-primary | PASS | verified\n"
+        )
+        for tier in ("LIGHT", "STANDARD", "FULL"):
+            with self.subTest(tier=tier):
+                write_text(plan, f"workflow_tier: {tier}\ncurrent_stage: REVIEW\n")
+                for invalid in (
+                    "- 用户确认设计后直接进入实施\n",
+                    pass_line.replace("| PASS |", "| PASSED |"),
+                    pass_line + pass_line.replace("第1轮", "第2轮").replace("| PASS |", "| FAIL |"),
+                    pass_line + "- 第2轮 | 设计评审 | 待复评\n",
+                ):
+                    write_text(record, invalid)
+                    self.assertEqual(self.run_validate_stage(task_dir, "PLAN").returncode, 2, invalid)
+                write_text(record, pass_line.replace("verified", "verified with 作者 Claude/note-only"))
+                self.assertEqual(self.run_validate_stage(task_dir, "PLAN").returncode, 0)
+                for invalid in ({"status": "skipped", "user_confirmed": True}, {"status": "fail"}, {"status": "pass"}):
+                    write_text(gates, json.dumps({"design_review": invalid}))
+                    self.assertEqual(self.run_validate_stage(task_dir, "PLAN").returncode, 2, invalid)
+                gates.unlink()
+
+        write_text(plan, "workflow_tier: STANDARD\ncurrent_stage: PLAN\n  PLAN.1: { status: completed }\n")
+        write_text(task_dir / "05-实施计划.md", "Plan\n")
+        write_text(record, "- 用户确认跳过设计评审\n")
+        self.assertEqual(self.run_validate_stage(task_dir, "DEV").returncode, 2)
+        write_text(record, pass_line)
+        self.assertEqual(self.run_validate_stage(task_dir, "DEV").returncode, 0)
+
+        write_text(plan, "workflow_tier: FULL\ncurrent_stage: TEST\n  TEST.1: { status: completed }\n")
+        code_pass = {
+            "status": "pass", "author_provider": "codex", "author_model": "codex-std-primary",
+            "reviewer_provider": "claude", "reviewer_model": "claude-std-primary",
+        }
+        for invalid in (
+            {}, {"status": "fail"}, {"status": "skipped"}, {"status": "pass"},
+            {**code_pass, "reviewer_provider": "antigravity", "reviewer_model": "gpt-alias"},
+            {**code_pass, "author_model": "group/implementation"},
+        ):
+            write_text(gates, json.dumps({"code_review": invalid}))
+            self.assertEqual(self.run_validate_stage(task_dir, "CLOSE").returncode, 2, invalid)
+        write_text(gates, json.dumps({"code_review": code_pass}))
+        self.assertEqual(self.run_validate_stage(task_dir, "CLOSE").returncode, 0)
+
+    def test_structured_design_review_uses_model_family(self) -> None:
+        task_dir = self.tmp / "stage-model-family"
+        write_text(self.pointer, "review\n")
+        write_text(task_dir / "task_plan.md", "workflow_tier: FULL\ncurrent_stage: REVIEW\n")
+        profile = self.profiles_dir / "review.env"
+        gates = task_dir / "evidence" / "gates.json"
+        for model, expected in (("claude-other-version", 2), ("group/author", 2), ("opaque-alias", 2),
+                                ("gemini-4-neon-xhigh", 0)):
+            with self.subTest(model=model):
+                write_text(profile, full_profile(extra_lines=f"CROSS_HARNESS_ANTIGRAVITY_MODEL_REQUIREMENTS={model}\n"))
+                write_text(gates, json.dumps({"design_review": {
+                    "status": "pass", "reviewer_model": "claude-req-primary", "reviewer_provider": "claude",
+                    "author_model": model, "author_provider": "antigravity",
+                }}))
+                result = self.run_validate_stage(task_dir, "PLAN")
+                self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+
+    def test_review_role_rejects_opaque_group_and_provider_alias(self) -> None:
+        profile = self.profiles_dir / "review.env"
+        write_text(self.pointer, "review\n")
+        write_text(profile, full_profile(implementer_provider="codex", design_reviewer_provider="codex"))
+        for args in (
+            ["--profile", "standard", "--roles", "reviewer", "--codex-model", "group/implementation"],
+            ["--profile", "standard", "--roles", "both", "--codex-model", "group/implementation",
+             "--claude-model", "group/review"],
+            ["--profile", "requirements", "--roles", "design-reviewer", "--codex-model", "group/review"],
+            ["--profile", "standard", "--roles", "reviewer", "--provider", "reviewer=antigravity",
+             "--antigravity-model", "opaque-alias", "--antigravity-effort", "high"],
+        ):
+            result = self.run_create_workers([*args, "--dry-run"])
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        result = self.run_create_workers([
+            "--profile", "standard", "--roles", "implementer", "--codex-model", "group/implementation", "--dry-run",
+        ])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        result = self.run_create_workers([
+            "--profile", "standard", "--roles", "both", "--provider", "reviewer=antigravity",
+            "--antigravity-model", "gpt-alias", "--antigravity-effort", "high", "--dry-run",
+        ])
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("same model family 'openai'", result.stderr)
+
     def test_validate_stage_uses_same_active_profile_source_and_forbids_defaults(self) -> None:
         task_dir = self.tmp / "task-stage"
         write_text(

@@ -1,6 +1,6 @@
 # 验收流程规范（版本 2）
 
-本文件是验收用例结果、升级处置（`ESCALATED`）、`evidence.json`（G4）与 `gates.json`（G1 / G5 / G6 / `design_review`）语义的唯一事实源。
+本文件定义验收结果、升级处置（`ESCALATED`）、`evidence.json`（G4）与旧结构档案的 `gates.json` 语义。
 
 ## 版本说明
 
@@ -48,17 +48,25 @@
 
 G4 机械校验 `script` 文件存在、`exit_code == 0`，且 `artifacts[]` 中每个产物文件都存在（`behavior` 类 UI 变更必须包含截图或 trace 产物）。旧版纯 Markdown 证据仍兼容可读并输出 `WARN`。证据目录应加入 `.gitignore` 并完成脱敏（不得包含凭据、Cookie、Token 或个人敏感信息 PII）。
 
-## 门禁清单（`gates.json` — G1 / G5 / G6 / Design Review）
+## 门禁清单（`gates.json` — G1 / G5 / G6 / 两阶段评审）
 
-可选的结构化门禁清单，存放于 `<task_dir>/evidence/gates.json` 或 `outputs/<task>/evidence/gates.json`。只需填写当前任务适用的门禁项；当该文件缺失时，`validate-gates.sh` 与 `validate-stage.sh` 自动回退到旧版 Markdown 文本匹配以保持向后兼容。
+结构化门禁清单存放于 `<task_dir>/evidence/gates.json` 或 `outputs/<task>/evidence/gates.json`，填写适用于当前任务的门禁项。
 
 ```json
 {
   "design_review": {
     "status": "pass",
+    "reviewer_provider": "<design-reviewer-provider>",
     "reviewer_model": "<design-reviewer-model>",
-    "author_model": "<spec-model>",
-    "user_confirmed": true
+    "author_provider": "<spec-provider>",
+    "author_model": "<spec-model>"
+  },
+  "code_review": {
+    "status": "pass",
+    "reviewer_provider": "<reviewer-provider>",
+    "reviewer_model": "<reviewer-model>",
+    "author_provider": "<implementer-provider>",
+    "author_model": "<implementer-model>"
   },
   "template_render": {
     "status": "pass",
@@ -77,7 +85,8 @@ G4 机械校验 `script` 文件存在、`exit_code == 0`，且 `artifacts[]` 中
 }
 ```
 
-- `design_review.status`：`"pass"`（校验跨族模型与配置一致且互不相同）或 `"skipped"`（**仅允许**普通 `STANDARD` 且 `"user_confirmed": true` 时使用）。
+- 对带 `task_plan.md` 的活动档案，`validate-stage.sh` 在 PLAN 及后续阶段要求 `design_review.status: "pass"`，检查双方模型与配置一致、家族互异。字段缺省时读取 `06-过程记录.md`（旧名 `05-过程记录.md`）中最后一条设计评审。历史 `skipped` 仍可阅读，用户确认须另记。
+- CLOSE 还要求 `code_review.status: "pass"`，提供实际实现者的 `author_provider`、`author_model` 与实际评审者的 `reviewer_provider`、`reviewer_model`。脚本检查记录中的家族关系，主控核对实际回执与对应 diff。单文件档案由主控核验两阶段证据。
 - `template_render`（G1）与 `ddl_crud_smoke`（G5）：要求 `status: "pass"`、非空 `command` 与 `exit_code: 0`。
 - `merged_smoke`（G6）：变更范围内未发生合并时填 `"na"`（若 git 历史存在合并提交则会拒绝 `"na"`），否则要求 `status: "pass"` + `command` + `exit_code: 0`。
 
